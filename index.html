@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ولردل مع صاحبك</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a playful party game passed from hand to hand, or played solo against AI
+   IDEA: a folded secret note, then a letter board on the table
+   PICTURE: the letter grid itself, filling the screen above the keys
+   COLOUR and TYPE: white or night ink, green / gold / grey tiles; Readex Pro for Arabic and Latin
+   LAYOUT: one column, board on top, keyboard pinned to the bottom */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111317);--ink:light-dark(#15171b,#eef0f3);--mut:light-dark(#646a73,#9aa0a8);--line:light-dark(#d3d6da,#3a3d44);--fill:light-dark(#878a8c,#6b6f76);--key:light-dark(#e3e6e9,#2b2e34);--ok:#2f9e6a;--near:#cf9a12;--no:light-dark(#7d838c,#3b3f46);--acc:#1f7a52}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Readex Pro",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.scr{display:none;min-height:100dvh;flex-direction:column;align-items:center;padding:max(16px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom))}
+.scr.on{display:flex}
+.btn{width:100%;min-height:52px;border:0;border-radius:14px;background:var(--acc);color:#fff;font-weight:700;font-size:17px}
+.btn:disabled{opacity:.55;cursor:wait}
+.link{background:none;border:0;color:var(--mut);min-height:44px;padding:0 10px;font-size:15px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.card{width:100%;max-width:440px;margin:auto 0;display:flex;flex-direction:column;gap:14px}
+.logo{display:flex;gap:6px;justify-content:center;margin-bottom:4px;direction:ltr}
+.logo span{width:52px;height:52px;display:grid;place-items:center;border-radius:8px;color:#fff;font-weight:700;font-size:26px;animation:pop .5s both}
+.logo span:nth-child(2){animation-delay:.08s}.logo span:nth-child(3){animation-delay:.16s}.logo span:nth-child(4){animation-delay:.24s}.logo span:nth-child(5){animation-delay:.32s}
+@keyframes pop{from{transform:scale(.4) rotateX(90deg);opacity:0}}
+h1{font-size:32px;line-height:1.1;margin:0;text-align:center;text-wrap:balance}
+.sub{margin:0;text-align:center;color:var(--mut)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--key);border-radius:14px;padding:4px;gap:4px}
+.seg button{min-height:46px;border:0;border-radius:10px;background:none;font-weight:600;font-size:15px;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 4px rgb(0 0 0/.15)}
+.pane{display:flex;flex-direction:column;gap:14px}
+.pane[hidden]{display:none}
+label,.lbl{font-weight:600;font-size:15px;margin-bottom:-8px}
+.field{position:relative}
+.in{width:100%;height:54px;border:2px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);font:600 20px "Readex Pro",sans-serif;padding:0 14px;padding-inline-end:52px;direction:ltr;text-align:left}
+.in.sm{font-size:16px;font-weight:400;padding-inline-end:14px;direction:rtl;text-align:right}
+.eye{position:absolute;right:4px;top:5px;width:44px;height:44px;border:0;background:none;color:var(--mut);display:grid;place-items:center}
+.field .in{padding-right:52px;padding-left:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;direction:ltr}
+.chips button{flex:1 1 0;min-width:44px;min-height:44px;border:2px solid var(--line);border-radius:10px;background:none;font-weight:600}
+.chips button[aria-pressed=true]{border-color:var(--acc);background:var(--acc);color:#fff}
+.chips.txt{direction:rtl}
+.rowx{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600;font-size:15px}
+.step{display:flex;align-items:center;border:2px solid var(--line);border-radius:12px}
+.step button{width:44px;height:44px;border:0;background:none;font-size:22px}
+.step output{min-width:28px;text-align:center;font-size:18px;font-weight:700}
+.err{margin:0;min-height:1.4em;color:#d64545;font-size:14px;text-align:center}
+.note{margin:0;font-size:13px;color:var(--mut);text-align:center}
+.score{margin:0;font-size:14px;text-align:center;font-weight:600}
+</style>
+<section id="setup" class="scr on">
+  <div class="card">
+    <div class="logo" aria-hidden="true"><span style="background:var(--ok)">W</span><span style="background:var(--near)">O</span><span style="background:var(--no)">R</span><span style="background:var(--ok)">D</span><span style="background:var(--ok)">S</span></div>
+    <h1>ولردل مع صاحبك</h1>
+    <p class="sub">خمّن الكلمة الإنجليزية. كل تخمين لازم يكون كلمة حقيقية في القاموس.</p>
+    <div class="seg" role="group" aria-label="مين يختار الكلمة">
+      <button id="mFriend" type="button" aria-pressed="true">صاحبي يكتب الكلمة</button>
+      <button id="mAi" type="button" aria-pressed="false">كلمة عشوائية</button>
+    </div>
+
+    <div class="pane" id="pFriend">
+      <label for="secret">الكلمة السرية (يكتبها صاحبك)</label>
+      <div class="field">
+        <input id="secret" class="in" type="password" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="e.g. crane" maxlength="8">
+        <button id="eye" class="eye" type="button" aria-label="إظهار الكلمة"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      </div>
+      <label for="hint">تلميح (اختياري)</label>
+      <input id="hint" class="in sm" type="text" autocomplete="off" placeholder="مثلاً: طائر" maxlength="40">
+    </div>
+
+    <div class="pane" id="pAi" hidden>
+      <span class="lbl">عدد الحروف</span>
+      <div class="chips" id="lens"></div>
+      <span class="lbl">الصعوبة</span>
+      <div class="chips txt" id="diffs">
+        <button type="button" data-d="easy" aria-pressed="true">سهلة</button>
+        <button type="button" data-d="medium" aria-pressed="false">متوسطة</button>
+        <button type="button" data-d="hard" aria-pressed="false">صعبة</button>
+      </div>
+    </div>
+
+    <div class="rowx">عدد المحاولات
+      <div class="step"><button id="minus" type="button" aria-label="أقل">−</button><output id="tries">6</output><button id="plus" type="button" aria-label="أكثر">+</button></div>
+    </div>
+    <p id="err" class="err" role="alert"></p>
+    <button id="go" class="btn" type="button">تم، سلّم التلفون</button>
+    <p class="note" id="note">من 3 إلى 8 حروف. الكلمة السرية نفسها لازم تكون موجودة في القاموس.</p>
+    <p class="score" id="score"></p>
+  </div>
+</section>
+
+<style>
+.center{text-align:center;align-items:center}
+.pass{width:min(220px,60vw);height:auto;color:var(--ink)}
+</style>
+<section id="hand" class="scr">
+  <div class="card center">
+    <svg class="pass" viewBox="0 0 220 200" aria-hidden="true">
+      <rect x="62" y="14" width="96" height="172" rx="16" fill="var(--key)" stroke="currentColor" stroke-width="4"/>
+      <rect x="90" y="26" width="40" height="6" rx="3" fill="currentColor" opacity=".35"/>
+      <rect x="86" y="96" width="48" height="40" rx="8" fill="var(--acc)"/>
+      <path d="M96 96v-12a14 14 0 0 1 28 0v12" fill="none" stroke="var(--acc)" stroke-width="7"/>
+      <circle cx="110" cy="114" r="5" fill="#fff"/><rect x="108" y="116" width="4" height="10" rx="2" fill="#fff"/>
+      <path d="M182 100h28m-10-10 10 10-10 10" fill="none" stroke="var(--near)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M38 100H10m10-10-10 10 10 10" fill="none" stroke="var(--near)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <h1>سلّم التلفون</h1>
+    <p class="sub" id="handTxt"></p>
+    <button id="ready" class="btn" type="button">أنا جاهز، ابدأ</button>
+    <button id="back" class="link" type="button">رجوع وتعديل الكلمة</button>
+  </div>
+</section>
+
+<style>
+.top{width:100%;max-width:520px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.meta{font-weight:600;font-size:15px;color:var(--mut)}
+.hintTxt{margin:2px 0 0;font-size:15px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center}
+.hintTxt b{color:var(--near)}
+.hbtn{border:2px dashed var(--near);border-radius:10px;background:none;min-height:40px;padding:0 14px;font-weight:600;color:var(--near)}
+.board{--g:6px;--sz:min(62px,calc((100vw - 28px - (var(--n) - 1)*var(--g))/var(--n)),calc((100dvh - 390px - (var(--t) - 1)*var(--g))/var(--t)));display:grid;gap:var(--g);margin:10px 0 14px;flex:none;direction:ltr}
+.rw{display:flex;gap:var(--g)}
+.rw.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.t{width:var(--sz);height:var(--sz);border:2px solid var(--line);border-radius:6px;display:grid;place-items:center;font-weight:700;font-size:calc(var(--sz)*.5);line-height:1}
+.t.f{border-color:var(--fill);animation:tap .1s}
+@keyframes tap{50%{transform:scale(1.08)}}
+.t.flip{animation:flip .45s ease-in-out}
+@keyframes flip{50%{transform:rotateX(90deg)}}
+.t.ok,.t.near,.t.no{color:#fff;border-color:transparent}
+.ok{background:var(--ok)!important;color:#fff!important}.near{background:var(--near)!important;color:#fff!important}.no{background:var(--no)!important;color:#fff!important}
+.t.win{animation:jump .5s}
+@keyframes jump{40%{transform:translateY(-14px)}}
+.kb{width:100%;max-width:520px;margin-top:auto;display:grid;gap:7px;direction:ltr}
+.kr{display:flex;gap:5px;justify-content:center}
+.k{flex:1 1 0;max-width:46px;height:54px;border:0;border-radius:8px;background:var(--key);font-weight:600;font-size:18px;padding:0;touch-action:manipulation}
+.k:active{filter:brightness(.88)}
+.k.w{flex:1.6 1 0;max-width:84px;font-size:14px}
+.k.no{background:light-dark(#3d4148,#08090b)!important;color:light-dark(#aeb3ba,#555a62)!important;text-decoration:line-through;text-decoration-thickness:2px}
+.legend{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;font-size:13px;color:var(--mut);margin:0 0 8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:4px;vertical-align:-1px}
+.def{direction:ltr;text-align:left;font-size:14px;line-height:1.45;max-width:520px}
+.def em{color:var(--mut);font-style:normal}
+</style>
+<section id="play" class="scr">
+  <header class="top"><button id="quit" class="link" type="button">استسلام</button><div class="meta" id="meta"></div></header>
+  <div class="hintTxt" id="hintTxt"></div>
+  <div class="board" id="board" aria-live="polite"></div>
+  <p class="legend"><span><i style="background:var(--ok)"></i>مكانه صح</span><span><i style="background:var(--near)"></i>موجود بمكان ثاني</span><span><i style="background:light-dark(#3d4148,#08090b)"></i>مو موجود</span></p>
+  <div class="kb" id="kb"></div>
+</section>
+
+<style>
+.modal{position:fixed;inset:0;background:rgb(0 0 0/.55);display:grid;place-items:center;padding:16px;z-index:5}
+.modal[hidden]{display:none}
+.box{width:100%;max-width:380px;background:var(--bg);border-radius:20px;padding:24px 20px 14px;text-align:center;display:flex;flex-direction:column;gap:12px;animation:pop .3s}
+.box h2{margin:0;font-size:30px;line-height:1.1}
+.box p{margin:0;color:var(--mut)}
+.ans{display:flex;gap:5px;justify-content:center;flex-wrap:wrap;direction:ltr}
+.ans span{width:40px;height:40px;display:grid;place-items:center;border-radius:6px;background:var(--ok);color:#fff;font-weight:700;font-size:20px}
+.mean{color:var(--ink)!important;font-weight:600}
+.grid{font-size:18px;line-height:1.25;white-space:pre;margin:0;direction:ltr}
+.toast{position:fixed;top:max(14px,env(safe-area-inset-top));left:50%;transform:translate(-50%,-150%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-weight:600;transition:transform .2s;z-index:9;white-space:nowrap}
+.toast.on{transform:translate(-50%,0)}
+</style>
+<div class="modal" id="end" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="endT">
+    <h2 id="endT"></h2>
+    <p id="endM"></p>
+    <div class="ans" id="ans"></div>
+    <div class="mean def" id="mean"></div>
+    <p class="grid" id="grid"></p>
+    <button id="again" class="btn" type="button">جولة جديدة</button>
+    <button id="copy" class="link" type="button">نسخ النتيجة</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+/* Word sources (all free, no key):
+   - Random Word API (open source, github.com/RazorSh4rk/random-word-api) picks candidate words
+   - Free Dictionary API (open source, github.com/meetDeveloper/freeDictionaryAPI) checks words and gives the meaning
+   - Datamuse API (free, public) is a second check for plurals and verb forms the dictionary lacks */
+const RANDOM_API=(n,k)=>`https://random-word-api.herokuapp.com/word?length=${n}&number=${k}`;
+const DICT_API=w=>`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}`;
+const MUSE_API=w=>`https://api.datamuse.com/words?sp=${encodeURIComponent(w)}&max=1`;
+const $=id=>document.getElementById(id);
+const ROWS=[[...'QWERTYUIOP'],[...'ASDFGHJKL'],['ENTER',...'ZXCVBNM','BACK']];
+let tries=6,mode='friend',len=5,diff='easy',S=null,stats={p:0,w:0},recent=[],toastT,quitT;
+const cache=new Map();
+try{const v=JSON.parse(localStorage.getItem('wordle-duo')||'null');if(v)stats=v}catch(e){}
+try{recent=JSON.parse(localStorage.getItem('wordle-duo-recent')||'[]')}catch(e){}
+const store=()=>{try{localStorage.setItem('wordle-duo',JSON.stringify(stats));localStorage.setItem('wordle-duo-recent',JSON.stringify(recent.slice(-40)))}catch(e){}};
+const showScore=()=>{$('score').textContent=stats.p?`النتيجة لحد الحين: ${stats.w} فوز من ${stats.p} جولات`:''};
+const show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));window.scrollTo(0,0)};
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1800)};
+const goLabel=()=>{const g=$('go');g.disabled=false;g.textContent=mode==='friend'?'تم، سلّم التلفون':'هات كلمة عشوائية'};
+const timeout=(ms)=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal};
+
+/* dictionary lookup: {valid, def, pos, score} ; network trouble => valid:true, unknown:true */
+async function lookup(w){
+  w=w.toLowerCase();
+  if(cache.has(w))return cache.get(w);
+  let out;
+  try{
+    const r=await fetch(DICT_API(w),{signal:timeout(7000)});
+    if(r.ok){
+      const data=await r.json();
+      const means=data.flatMap(e=>e.meanings||[]);
+      const m=means.find(x=>x.definitions?.length)||{};
+      const audio=data.some(e=>(e.phonetics||[]).some(p=>p.audio));
+      const defs=means.reduce((a,x)=>a+(x.definitions?.length||0),0);
+      out={valid:true,pos:m.partOfSpeech||'',def:m.definitions?.[0]?.definition||'',score:(audio?4:0)+means.length+Math.min(defs,6)};
+    }else if(r.status===404){
+      let ok=false;
+      try{const d=await (await fetch(MUSE_API(w),{signal:timeout(5000)})).json();ok=d?.[0]?.word===w}catch(e){}
+      out={valid:ok,pos:'',def:'',score:0};
+    }else out={valid:true,unknown:true,def:'',score:0};
+  }catch(e){out={valid:true,unknown:true,def:'',score:0}}
+  if(!out.unknown)cache.set(w,out);
+  return out;
+}
+
+/* random word from the API, filtered through the dictionary and ranked for difficulty */
+async function pickWord(n,d){
+  for(let round=0;round<3;round++){
+    let list;
+    try{list=await (await fetch(RANDOM_API(n,40),{signal:timeout(8000)})).json()}catch(e){throw new Error('random')}
+    const cands=[...new Set(list.map(x=>String(x).toLowerCase()))].filter(w=>/^[a-z]+$/.test(w)&&w.length===n&&!recent.includes(w)).slice(0,14);
+    const checked=(await Promise.all(cands.map(async w=>({w,...(await lookup(w))})))).filter(x=>x.valid&&!x.unknown&&x.def);
+    if(!checked.length)continue;
+    checked.sort((a,b)=>b.score-a.score);
+    let pool;
+    if(d==='easy')pool=checked.filter(x=>x.score>=7).slice(0,3);
+    else if(d==='medium')pool=checked.filter(x=>x.score>=4&&x.score<10);
+    else pool=checked;
+    if(!pool.length){if(round<2)continue;pool=d==='hard'?checked:checked.slice(0,2)}
+    return pool[Math.floor(Math.random()*pool.length)];
+  }
+  throw new Error('none');
+}
+
+/* setup controls */
+$('lens').innerHTML=[3,4,5,6,7,8].map(n=>`<button type="button" data-n="${n}" aria-pressed="${n===len}">${n}</button>`).join('');
+$('lens').onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;len=+b.dataset.n;$('lens').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
+$('diffs').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;diff=b.dataset.d;$('diffs').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
+const setMode=m=>{mode=m;$('mFriend').setAttribute('aria-pressed',m==='friend');$('mAi').setAttribute('aria-pressed',m==='ai');$('pFriend').hidden=m!=='friend';$('pAi').hidden=m!=='ai';$('err').textContent='';
+  $('note').textContent=m==='friend'?'من 3 إلى 8 حروف. الكلمة السرية نفسها لازم تكون موجودة في القاموس.':'الكلمة تجي من Random Word API، ونتأكد منها ونجيب تعريفها من Free Dictionary API.';goLabel()};
+$('mFriend').onclick=()=>setMode('friend');$('mAi').onclick=()=>setMode('ai');
+$('eye').onclick=()=>{const i=$('secret');i.type=i.type==='password'?'text':'password'};
+const setTries=v=>{tries=Math.max(3,Math.min(10,v));$('tries').textContent=tries};
+$('minus').onclick=()=>setTries(tries-1);$('plus').onclick=()=>setTries(tries+1);
+['secret','hint'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()}));
+
+const newGame=(word,o={})=>({word:[...word.toUpperCase()],raw:word,n:word.length,t:tries,hint:o.hint||'',def:o.def||'',pos:o.pos||'',src:o.src,hintShown:o.src==='friend',rows:[],res:[],cur:[],done:false,busy:false,keys:{}});
+
+$('go').onclick=async()=>{
+  const err=$('err'),g=$('go');err.textContent='';
+  if(g.disabled)return;
+  if(mode==='friend'){
+    const w=$('secret').value.trim().toLowerCase();
+    if(!w){err.textContent='اكتب الكلمة أول.';return}
+    if(!/^[a-z]+$/.test(w)){err.textContent='حروف إنجليزية بس، بدون مسافات.';return}
+    if(w.length<3||w.length>8){err.textContent='الكلمة لازم تكون من 3 إلى 8 حروف.';return}
+    g.disabled=true;g.textContent='نتأكد من القاموس…';
+    const r=await lookup(w);goLabel();
+    if(!r.valid){err.textContent='هذي مو موجودة في القاموس الإنجليزي، جرّب كلمة ثانية.';return}
+    S=newGame(w,{hint:$('hint').value.trim(),def:r.def,pos:r.pos,src:'friend'});
+    document.activeElement?.blur();
+    $('handTxt').textContent=`الكلمة مخفية (${w.length} حروف). خلّ صاحبك يضغط لما يكون جاهز.`;
+    show('hand');return;
+  }
+  g.disabled=true;g.textContent='نجيب كلمة…';
+  try{
+    const p=await pickWord(len,diff);
+    recent.push(p.w);store();
+    const masked=p.def.replace(new RegExp(p.w,'gi'),'____');
+    S=newGame(p.w,{hint:masked,def:p.def,pos:p.pos,src:'random'});
+    build();show('play');
+  }catch(e){err.textContent=e.message==='random'?'ما قدرت أوصل لـ Random Word API، تأكد من النت وجرّب مرة ثانية.':'ما لقيت كلمة مناسبة، جرّب مرة ثانية أو غيّر عدد الحروف.'}
+  goLabel();
+};
+$('back').onclick=()=>show('setup');
+$('ready').onclick=()=>{build();show('play')};
+
+/* game */
+function build(){
+  const b=$('board');
+  b.style.setProperty('--n',S.n);b.style.setProperty('--t',S.t);
+  b.innerHTML=Array.from({length:S.t},()=>`<div class="rw">${'<div class="t"></div>'.repeat(S.n)}</div>`).join('');
+  $('kb').innerHTML=ROWS.map(r=>`<div class="kr">${r.map(k=>
+    k==='ENTER'?'<button class="k w" data-k="ENTER" type="button">Enter</button>':
+    k==='BACK'?'<button class="k w" data-k="BACK" type="button" aria-label="مسح">⌫</button>':
+    `<button class="k" data-k="${k}" type="button">${k}</button>`).join('')}</div>`).join('');
+  paintHint();$('quit').textContent='استسلام';meta();
+}
+function paintHint(){
+  const h=$('hintTxt');h.textContent='';
+  if(!S.hint)return;
+  if(!S.hintShown){const b=document.createElement('button');b.className='hbtn';b.type='button';b.textContent='اظهر التلميح';b.onclick=()=>{S.hintShown=true;paintHint()};h.append(b);return}
+  if(S.src==='random'){const p=document.createElement('p');p.className='def';p.style.margin='0';const em=document.createElement('em');em.textContent=S.pos?S.pos+' · ':'';p.append(em,S.hint);h.append(p);return}
+  const s=document.createElement('span');s.append('تلميح: ');const bb=document.createElement('b');bb.textContent=S.hint;s.append(bb);h.append(s);
+}
+const meta=()=>{$('meta').textContent=`${S.n} حروف · باقي ${S.t-S.rows.length} محاولات`};
+const rowEl=i=>$('board').children[i];
+function paintCur(){
+  const r=rowEl(S.rows.length);if(!r)return;
+  [...r.children].forEach((t,i)=>{const c=S.cur[i]||'';if(t.textContent!==c){t.textContent=c;t.classList.toggle('f',!!c)}});
+}
+function press(k){
+  if(!S||S.done||S.busy)return;
+  if(k==='BACK'){S.cur.pop();paintCur();return}
+  if(k==='ENTER'){submit();return}
+  if(!/^[A-Z]$/.test(k)||S.cur.length>=S.n)return;
+  S.cur.push(k);paintCur();
+}
+function score(g,w){
+  const res=Array(w.length).fill('no'),cnt={};
+  w.forEach((c,i)=>{if(g[i]===c)res[i]='ok';else cnt[c]=(cnt[c]||0)+1});
+  g.forEach((c,i)=>{if(res[i]!=='ok'&&cnt[c]>0){res[i]='near';cnt[c]--}});
+  return res;
+}
+function shake(r,msg){toast(msg);r.classList.remove('shake');void r.offsetWidth;r.classList.add('shake')}
+async function submit(){
+  const r=rowEl(S.rows.length);
+  if(S.cur.length<S.n){shake(r,'الحروف ناقصة');return}
+  const g=S.cur.slice(),word=g.join('').toLowerCase();
+  S.busy=true;
+  if(word!==S.raw){
+    const v=await lookup(word);
+    if(!v.valid){S.busy=false;shake(r,'مو كلمة إنجليزية معروفة');return}
+    if(v.unknown)toast('ما قدرت أتحقق من القاموس، قبلناها');
+  }
+  const res=score(g,S.word);
+  [...r.children].forEach((t,i)=>setTimeout(()=>{t.classList.add('flip');setTimeout(()=>t.classList.add(res[i]),220)},i*260));
+  setTimeout(()=>{
+    S.rows.push(g);S.res.push(res);S.cur=[];S.busy=false;
+    const rank={no:1,near:2,ok:3};
+    g.forEach((c,i)=>{if(!S.keys[c]||rank[res[i]]>rank[S.keys[c]])S.keys[c]=res[i]});
+    document.querySelectorAll('.k[data-k]').forEach(b=>{const s=S.keys[b.dataset.k];b.classList.remove('ok','near','no');if(s)b.classList.add(s)});
+    meta();
+    if(res.every(x=>x==='ok')){[...r.children].forEach((t,i)=>setTimeout(()=>t.classList.add('win'),i*80));finish(true)}
+    else if(S.rows.length>=S.t)finish(false);
+  },S.n*260+260);
+}
+function finish(won,gaveUp){
+  S.done=true;S.won=won;stats.p++;if(won)stats.w++;store();
+  const used=S.rows.length;
+  $('endT').textContent=won?(used===1?'أسطورة!':'كفو عليك!'):(gaveUp?'استسلمت':'ما ضبطت');
+  $('endM').textContent=won?`خمّنتها في ${used} من ${S.t} محاولات.`:'الكلمة كانت:';
+  $('ans').innerHTML='';
+  S.word.forEach(c=>{const s=document.createElement('span');s.textContent=c;$('ans').append(s)});
+  const m=$('mean');m.textContent='';
+  if(S.def){const em=document.createElement('em');em.textContent=S.pos?S.pos+' · ':'';m.append(em,S.def)}
+  const a=document.createElement('a');a.href=`https://translate.google.com/?sl=en&tl=ar&text=${encodeURIComponent(S.raw)}`;a.target='_blank';a.rel='noopener';a.textContent='ترجمها للعربي ↗';a.style.cssText='display:block;margin-top:6px;color:var(--acc);font-weight:600;text-align:center;direction:rtl';m.append(a);
+  const em={ok:'🟩',near:'🟨',no:'⬛'};
+  $('grid').textContent=S.res.map(r=>r.map(x=>em[x]).join('')).join('\n');
+  setTimeout(()=>{$('end').hidden=false;$('again').focus()},won?900:400);
+}
+$('quit').onclick=()=>{
+  if(!S||S.done)return;
+  if($('quit').dataset.sure){delete $('quit').dataset.sure;clearTimeout(quitT);finish(false,true);return}
+  $('quit').dataset.sure='1';$('quit').textContent='متأكد؟ اضغط مرة ثانية';
+  quitT=setTimeout(()=>{delete $('quit').dataset.sure;$('quit').textContent='استسلام'},3000);
+};
+$('again').onclick=()=>{
+  $('end').hidden=true;S=null;$('secret').value='';$('hint').value='';$('secret').type='password';
+  showScore();show('setup');
+};
+$('copy').onclick=async()=>{
+  if(!S)return;
+  const txt=`Wordle ${S.won?S.rows.length:'X'}/${S.t}\n${$('grid').textContent}`;
+  try{await navigator.clipboard.writeText(txt);toast('انسخت النتيجة')}catch(e){toast('ما قدرت أنسخ')}
+};
+$('kb').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)press(b.dataset.k)});
+document.addEventListener('keydown',e=>{
+  if(!$('play').classList.contains('on')||!$('end').hidden||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='Enter'){e.preventDefault();press('ENTER')}
+  else if(e.key==='Backspace'){e.preventDefault();press('BACK')}
+  else if(/^[a-zA-Z]$/.test(e.key))press(e.key.toUpperCase());
+});
+showScore();
+}
+</script>
+</body>
+</html>
