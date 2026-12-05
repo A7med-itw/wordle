@@ -72,7 +72,7 @@ label,.lbl{font-weight:600;font-size:15px;margin-bottom:-8px}
     <div class="pane" id="pFriend">
       <label for="secret">الكلمة السرية (يكتبها صاحبك)</label>
       <div class="field">
-        <input id="secret" class="in" type="password" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="e.g. crane" maxlength="8">
+        <input id="secret" class="in" type="password" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="e.g. crane" maxlength="5">
         <button id="eye" class="eye" type="button" aria-label="إظهار الكلمة"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
       </div>
       <label for="hint">تلميح (اختياري)</label>
@@ -95,7 +95,7 @@ label,.lbl{font-weight:600;font-size:15px;margin-bottom:-8px}
     </div>
     <p id="err" class="err" role="alert"></p>
     <button id="go" class="btn" type="button">تم، سلّم التلفون</button>
-    <p class="note" id="note">من 3 إلى 8 حروف. الكلمة السرية نفسها لازم تكون موجودة في القاموس.</p>
+    <p class="note" id="note">الكلمة 4 أو 5 حروف، ولازم تكون موجودة في القاموس.</p>
     <p class="score" id="score"></p>
   </div>
 </section>
@@ -194,7 +194,7 @@ label,.lbl{font-weight:600;font-size:15px;margin-bottom:-8px}
    - Datamuse API (free, public) is a second check for plurals and verb forms the dictionary lacks */
 const RANDOM_API=(n,k)=>`https://random-word-api.herokuapp.com/word?length=${n}&number=${k}`;
 const DICT_API=w=>`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}`;
-const MUSE_API=w=>`https://api.datamuse.com/words?sp=${encodeURIComponent(w)}&max=1`;
+const MUSE_API=w=>`https://api.datamuse.com/words?sp=${encodeURIComponent(w)}&md=f&max=1`;
 const $=id=>document.getElementById(id);
 const ROWS=[[...'QWERTYUIOP'],[...'ASDFGHJKL'],['ENTER',...'ZXCVBNM','BACK']];
 let tries=6,mode='friend',len=5,diff='easy',S=null,stats={p:0,w:0},recent=[],toastT,quitT;
@@ -208,8 +208,12 @@ const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTi
 const goLabel=()=>{const g=$('go');g.disabled=false;g.textContent=mode==='friend'?'تم، سلّم التلفون':'هات كلمة عشوائية'};
 const timeout=(ms)=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal};
 
-/* dictionary lookup: {valid, def, pos, score} ; network trouble => valid:true, unknown:true */
+/* dictionary lookup: {valid, def, pos, score}. Network trouble => valid:false, unknown:true (never accepted). One retry. */
 async function lookup(w){
+  const a=await lookupOnce(w);
+  return a.unknown?lookupOnce(w):a;
+}
+async function lookupOnce(w){
   w=w.toLowerCase();
   if(cache.has(w))return cache.get(w);
   let out;
@@ -221,13 +225,14 @@ async function lookup(w){
       const m=means.find(x=>x.definitions?.length)||{};
       const audio=data.some(e=>(e.phonetics||[]).some(p=>p.audio));
       const defs=means.reduce((a,x)=>a+(x.definitions?.length||0),0);
-      out={valid:true,pos:m.partOfSpeech||'',def:m.definitions?.[0]?.definition||'',score:(audio?4:0)+means.length+Math.min(defs,6)};
+      out={valid:defs>0,pos:m.partOfSpeech||'',def:m.definitions?.[0]?.definition||'',score:(audio?4:0)+means.length+Math.min(defs,6)};
     }else if(r.status===404){
       let ok=false;
-      try{const d=await (await fetch(MUSE_API(w),{signal:timeout(5000)})).json();ok=d?.[0]?.word===w}catch(e){}
-      out={valid:ok,pos:'',def:'',score:0};
-    }else out={valid:true,unknown:true,def:'',score:0};
-  }catch(e){out={valid:true,unknown:true,def:'',score:0}}
+      try{const d=await (await fetch(MUSE_API(w),{signal:timeout(6000)})).json();const f=parseFloat(((d?.[0]?.tags||[]).find(t=>t.startsWith('f:'))||'f:0').slice(2));ok=d?.[0]?.word===w&&f>=0.3}catch(e){ok=null}
+      if(ok===null){out={valid:false,unknown:true,def:'',score:0};}else
+      out={valid:!!ok,pos:'',def:'',score:0};
+    }else out={valid:false,unknown:true,def:'',score:0};
+  }catch(e){out={valid:false,unknown:true,def:'',score:0}}
   if(!out.unknown)cache.set(w,out);
   return out;
 }
@@ -252,11 +257,11 @@ async function pickWord(n,d){
 }
 
 /* setup controls */
-$('lens').innerHTML=[3,4,5,6,7,8].map(n=>`<button type="button" data-n="${n}" aria-pressed="${n===len}">${n}</button>`).join('');
+$('lens').innerHTML=[4,5].map(n=>`<button type="button" data-n="${n}" aria-pressed="${n===len}">${n}</button>`).join('');
 $('lens').onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;len=+b.dataset.n;$('lens').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
 $('diffs').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;diff=b.dataset.d;$('diffs').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
 const setMode=m=>{mode=m;$('mFriend').setAttribute('aria-pressed',m==='friend');$('mAi').setAttribute('aria-pressed',m==='ai');$('pFriend').hidden=m!=='friend';$('pAi').hidden=m!=='ai';$('err').textContent='';
-  $('note').textContent=m==='friend'?'من 3 إلى 8 حروف. الكلمة السرية نفسها لازم تكون موجودة في القاموس.':'الكلمة تجي من Random Word API، ونتأكد منها ونجيب تعريفها من Free Dictionary API.';goLabel()};
+  $('note').textContent=m==='friend'?'الكلمة 4 أو 5 حروف، ولازم تكون موجودة في القاموس.':'الكلمة تجي من Random Word API، ونتأكد منها ونجيب تعريفها من Free Dictionary API.';goLabel()};
 $('mFriend').onclick=()=>setMode('friend');$('mAi').onclick=()=>setMode('ai');
 $('eye').onclick=()=>{const i=$('secret');i.type=i.type==='password'?'text':'password'};
 const setTries=v=>{tries=Math.max(3,Math.min(10,v));$('tries').textContent=tries};
@@ -272,9 +277,10 @@ $('go').onclick=async()=>{
     const w=$('secret').value.trim().toLowerCase();
     if(!w){err.textContent='اكتب الكلمة أول.';return}
     if(!/^[a-z]+$/.test(w)){err.textContent='حروف إنجليزية بس، بدون مسافات.';return}
-    if(w.length<3||w.length>8){err.textContent='الكلمة لازم تكون من 3 إلى 8 حروف.';return}
+    if(w.length<4||w.length>5){err.textContent='الكلمة لازم تكون 4 أو 5 حروف بس.';return}
     g.disabled=true;g.textContent='نتأكد من القاموس…';
     const r=await lookup(w);goLabel();
+    if(r.unknown){err.textContent='ما قدرت أوصل للقاموس، تأكد من النت وجرّب مرة ثانية.';return}
     if(!r.valid){err.textContent='هذي مو موجودة في القاموس الإنجليزي، جرّب كلمة ثانية.';return}
     S=newGame(w,{hint:$('hint').value.trim(),def:r.def,pos:r.pos,src:'friend'});
     document.activeElement?.blur();
@@ -339,8 +345,8 @@ async function submit(){
   S.busy=true;
   if(word!==S.raw){
     const v=await lookup(word);
+    if(v.unknown){S.busy=false;shake(r,'ما قدرت أتحقق من القاموس، جرّب مرة ثانية');return}
     if(!v.valid){S.busy=false;shake(r,'مو كلمة إنجليزية معروفة');return}
-    if(v.unknown)toast('ما قدرت أتحقق من القاموس، قبلناها');
   }
   const res=score(g,S.word);
   [...r.children].forEach((t,i)=>setTimeout(()=>{t.classList.add('flip');setTimeout(()=>t.classList.add(res[i]),220)},i*260));
