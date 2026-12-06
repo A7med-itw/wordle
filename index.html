@@ -24,6 +24,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn[hidden]{display:none}
 .btn.alt{background:var(--key);color:var(--ink)}
+.net{font-size:12px;font-weight:400;color:var(--ok)}.net.bad{color:#d64545}
 .link{background:none;border:0;color:var(--mut);min-height:44px;padding:0 10px;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -194,7 +195,7 @@ label,.lbl{font-weight:600;font-size:15px;margin-bottom:-8px}
       <button id="lCopy" class="btn alt" type="button">انسخ الرابط</button>
     </div>
     <div class="summary" id="lSum"></div>
-    <div class="rowx"><span id="lCount"></span></div>
+    <div class="rowx"><span id="lCount"></span><span class="net" id="lNet"></span></div>
     <ul class="plist" id="lPlayers"></ul>
     <p class="wait" id="lWait"></p>
     <button id="lStart" class="btn" type="button">ابدأ التحدي</button>
@@ -345,7 +346,10 @@ const RANDOM_API=(n,k)=>`https://random-word-api.herokuapp.com/word?length=${n}&
 const DICT_API=w=>`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}`;
 const MUSE_API=w=>`https://api.datamuse.com/words?sp=${encodeURIComponent(w)}&md=f&max=1`;
 const Q=new URLSearchParams(location.search);
-const BROKERS=Q.get('broker')?[Q.get('broker')]:['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const BROKERS=Q.get('broker')?Q.get('broker').split(',').map(url=>({url})):[
+  {url:'wss://broker.emqx.io:8084/mqtt'},
+  {url:'wss://public.cloud.shiftr.io',user:'public',pass:'public'},   /* port 443: works on networks that block other ports */
+  {url:'wss://broker.hivemq.com:8884/mqtt'}];
 const TOPIC='a7wordle/v1/';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -560,7 +564,7 @@ document.addEventListener('keydown',e=>{
      state      retained, written only by the host: settings, phase, round, word, scores
      p/<id>     retained, each player's own progress (colours only, never letters)
      on/<id>    retained presence "1"/"0" (last will sets "0" if the phone drops) */
-const C={offAt:{},cl:null,code:'',base:'',bi:0,me:null,st:null,prog:{},on:{},played:0,hostTimer:null,hostLost:null,joining:false};
+const C={offAt:{},onB:{},beat:null,hiAt:0,cl:null,code:'',base:'',bi:0,me:null,st:null,prog:{},on:{},played:0,hostTimer:null,hostLost:null,joining:false};
 const CODE_CH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode=()=>Array.from({length:4},()=>CODE_CH[Math.floor(Math.random()*CODE_CH.length)]).join('');
 const enc=w=>btoa([...w].reverse().join('')+'|'+uid());
@@ -572,24 +576,53 @@ $('pname').addEventListener('input',()=>ls.set('wd-name',$('pname').value.trim()
 $('code').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'')});
 $('code').addEventListener('keydown',e=>{if(e.key==='Enter')$('joinBtn').click()});
 
-function connect(bi,code,id){
-  return new Promise((res,rej)=>{
-    if(!window.mqtt){rej(new Error('lib'));return}
-    const base=TOPIC+code+'/';
-    const cl=mqtt.connect(BROKERS[bi],{clientId:'wd_'+id+'_'+uid().slice(0,4),clean:true,connectTimeout:7000,reconnectPeriod:2500,keepalive:20,
-      will:{topic:base+'on/'+id,payload:'0',retain:true,qos:1}});
-    const t=setTimeout(()=>{cl.end(true);rej(new Error('timeout'))},8000);
-    cl.once('connect',()=>{clearTimeout(t);res(cl)});
+/* Every phone connects to ALL brokers at once and publishes to all of them, so two phones
+   only need one broker in common (some networks block a port, some brokers drop retained messages).
+   A joiner also asks for the room with hi/<id>; the host answers by republishing the state. */
+function makeMux(id){
+  const m={cls:[],subs:[],fns:[],seen:new Map(),
+    count(){return this.cls.filter(c=>c.connected).length},
+    get connected(){return this.count()>0},
+    publish(t,p,o){this.cls.forEach(c=>c.publish(t,p,o))},
+    subscribe(t,o){const a=Array.isArray(t)?t:[t];this.subs.push([a,o]);this.cls.forEach(c=>{if(c.connected)c.subscribe(a,o)})},
+    unsubscribe(t){const a=Array.isArray(t)?t:[t];this.subs=this.subs.filter(([s])=>!s.some(x=>a.includes(x)));this.cls.forEach(c=>c.unsubscribe(a))},
+    on(ev,fn){this.fns.push([ev,fn])},
+    removeAllListeners(ev){this.fns=this.fns.filter(([e])=>e!==ev)},
+    end(){this.cls.forEach(c=>{try{c.end(true)}catch(e){}})},
+    emit(ev,...a){this.fns.forEach(([e,f])=>{if(e===ev)f(...a)})}
+  };
+  BROKERS.forEach((b,bi)=>{
+    const cl=mqtt.connect(b.url,{clientId:'wd_'+id+'_'+uid().slice(0,4),clean:true,connectTimeout:8000,reconnectPeriod:3000,keepalive:20,
+      username:b.user,password:b.pass,will:C.base?{topic:C.base+'on/'+id,payload:'0',retain:true,qos:1}:undefined});
+    cl.on('connect',()=>{m.subs.forEach(([a,o])=>cl.subscribe(a,o));m.emit('connect',bi);m.emit('status')});
+    cl.on('offline',()=>{m.emit('status');if(!m.connected)m.emit('offline')});
+    cl.on('close',()=>m.emit('status'));
+    cl.on('error',()=>{});
+    cl.on('message',(t,buf)=>{
+      const txt=buf.toString();
+      if(!t.includes('/on/')){
+        const k=t+'\n'+txt,now=Date.now(),seen=m.seen.get(k);
+        if(seen&&now-seen<6000)return;
+        m.seen.set(k,now);if(m.seen.size>400)m.seen.clear();
+      }
+      m.emit('message',t,buf,bi);
+    });
+    m.cls.push(cl);
   });
+  return m;
 }
-function wire(cl){
-  C.cl=cl;
-  cl.on('message',onMsg);
-  cl.on('offline',()=>toast('انقطع الاتصال، نحاول نرجع…',2500));
-  cl.on('reconnect',()=>{});
-  cl.on('connect',()=>{if(C.me){pubOn(true);if(C.st)pubProg()}});
-  cl.subscribe([C.base+'state',C.base+'p/+',C.base+'on/+'],{qos:1});
+const waitFor=(fn,ms)=>new Promise(r=>{const t0=Date.now();const iv=setInterval(()=>{const v=fn();if(v||Date.now()-t0>ms){clearInterval(iv);r(v)}},150)});
+function wire(mux){
+  C.cl=mux;
+  mux.on('message',onMsg);
+  mux.on('offline',()=>toast('انقطع الاتصال، نحاول نرجع…',2500));
+  mux.on('connect',()=>{if(C.me&&C.st){pubOn(true);pubProg();if(isHost())pubState()}});
+  mux.on('status',netStatus);
+  mux.subscribe([C.base+'state',C.base+'p/+',C.base+'on/+',C.base+'hi/+'],{qos:1});
+  clearInterval(C.beat);
+  C.beat=setInterval(()=>{if(!C.cl||!C.st)return;if(isHost())pubState();else if(document.visibilityState==='visible')pubOn(true)},20000);
 }
+function netStatus(){const el=$('lNet');if(!el||!C.cl)return;const n=C.cl.count();el.textContent=n?`متصل (${n} من ${BROKERS.length} سيرفرات)`:'غير متصل… نحاول نرجع';el.classList.toggle('bad',!n)}
 const pub=(t,v,retain=true)=>C.cl&&C.cl.publish(C.base+t,v===''?'':JSON.stringify(v),{qos:1,retain});
 const pubOn=on=>C.cl&&C.cl.publish(C.base+'on/'+C.me.id,on?'1':'0',{qos:1,retain:true});
 function pubState(){C.st.ts=Date.now();C.st.seq=Math.max((C.st.seq||0)+1,Date.now());pub('state',C.st)}
@@ -601,21 +634,29 @@ function pubProg(extra){
   const p={...cur,...extra,id:C.me.id,name:C.me.name,ts:Date.now()};
   C.prog[C.me.id]=p;pub('p/'+C.me.id,p);
 }
-function onMsg(topic,buf){
+function onMsg(topic,buf,bi){
   if(!C.cl||!C.base||!topic.startsWith(C.base))return;
   const rel=topic.slice(C.base.length),txt=buf.toString();
   if(rel==='state'){
     if(!txt)return;
     let s;try{s=JSON.parse(txt)}catch(e){return}
-    if(C.st&&(s.seq||0)<(C.st.seq||0))return;
-    C.st=s;onState();watchHost();return;
+    if(s.code!==C.code)return;
+    if(C.st&&(s.seq||0)<=(C.st.seq||0))return;
+    C.st=s;if(C.joined)onState();watchHost();return;
   }
   const [kind,id]=rel.split('/');
+  if(kind==='hi'){if(isHost()&&C.st){const now=Date.now();if(now-(C.hiAt||0)>1200){C.hiAt=now;pubState()}}return}
   if(kind==='p'){
-    if(!txt){delete C.prog[id]}else{try{const p=JSON.parse(txt);if(id===C.me?.id&&C.prog[id]&&p.ts<C.prog[id].ts)return;C.prog[id]=p}catch(e){return}}
+    if(!txt){delete C.prog[id]}else{try{const p=JSON.parse(txt);if(C.prog[id]&&p.ts<C.prog[id].ts)return;C.prog[id]=p}catch(e){return}}
     hostOnProg(id);paintLive();return;
   }
-  if(kind==='on'){C.on[id]=txt==='1';if(txt==='1')delete C.offAt[id];else if(!C.offAt[id])C.offAt[id]=Date.now();hostOnPresence(id);watchHost();paintLive();return}
+  if(kind==='on'){
+    const b=(C.onB[id]=C.onB[id]||{});b[bi]=txt==='1';
+    const on=Object.values(b).some(Boolean);
+    if(C.on[id]===on)return;
+    C.on[id]=on;if(on)delete C.offAt[id];else if(!C.offAt[id])C.offAt[id]=Date.now();
+    hostOnPresence(id);watchHost();paintLive();if(!isHost()&&C.joined)renderLobbyIfOn();return;
+  }
 }
 
 /* join / create */
@@ -625,31 +666,32 @@ async function openRoom(code,create){
   if(!name){err.textContent='اكتب اسمك أول.';$('pname').focus();return}
   if(!window.mqtt){err.textContent='ما قدرت أحمّل مكتبة التحدي، تأكد من النت وحدّث الصفحة.';return}
   const s=sess();
+  if(C.cl)leaveRoom(true);
   const id=s&&s.code===code?s.id:uid();
-  C.me={id,name};C.code=code;C.base=TOPIC+code+'/';C.st=null;C.prog={};C.on={};C.played=0;
-  const btn=create?$('makeBtn'):$('joinBtn');btn.disabled=true;const old=btn.textContent;btn.textContent='نتصل…';
+  C.joined=false;C.me={id,name};C.code=code;C.base=TOPIC+code+'/';C.st=null;C.prog={};C.on={};C.onB={};C.played=0;
+  const btn=create?$('makeBtn'):$('joinBtn');btn.disabled=true;const old=btn.textContent;btn.textContent='نتصل بالسيرفر…';
+  const mux=makeMux(id);
   try{
-    const order=s&&s.code===code?[s.bi,...BROKERS.keys()].filter((v,i,a)=>a.indexOf(v)===i):[...BROKERS.keys()];
-    let found=false;
-    for(const bi of order){
-      let cl;try{cl=await connect(bi,code,id)}catch(e){continue}
-      C.bi=bi;
-      if(create){wire(cl);found=true;break}
-      const got=await new Promise(r=>{const t=setTimeout(()=>r(null),3500);cl.on('message',(tp,b)=>{if(tp===C.base+'state'&&b.length){clearTimeout(t);r(b.toString())}});cl.subscribe(C.base+'state',{qos:1})});
-      if(got){try{const st=JSON.parse(got);if(st.phase!=='closed'){cl.removeAllListeners('message');wire(cl);C.st=st;found=true;break}}catch(e){}}
-      cl.end(true);
-    }
-    if(!found){err.textContent=create?'ما قدرت أتصل بسيرفر التحدي، جرّب بعد شوي.':'ما لقيت غرفة بهذا الكود، تأكد منه.';return}
+    const ok=await waitFor(()=>mux.connected,10000);
+    if(!ok){mux.end();C.me=null;err.textContent='ما قدرت أتصل بسيرفر التحدي. تأكد من النت، أو جرّب تبدّل بين الواي فاي وبيانات الجوال.';return}
+    wire(mux);
     if(create){
       C.st={v:1,code,host:id,cfg:{max:+chipVal('cMax'),mode:chipVal('cMode'),len:+chipVal('cLen'),rounds:+chipVal('cRounds'),time:+chipVal('cTime'),diff:chipVal('cDiff'),tries:6},
         phase:'lobby',round:0,players:[{id,name}],scores:{},times:{},last:[],used:[],w:'',def:'',pos:'',startTs:0};
       pubState();
     }else{
+      btn.textContent='ندوّر على الغرفة…';
+      const hi=()=>pub('hi/'+id,{ts:Date.now()},false);hi();
+      const iv=setInterval(hi,1500);
+      const found=await waitFor(()=>C.st,9000);
+      clearInterval(iv);
+      if(!found||C.st.phase==='closed'){const n=mux.count();leaveRoom(true);
+        err.textContent=n?'ما لقيت الغرفة. تأكد من الكود، وإن صاحب الغرفة فاتح صفحة اللعبة (لو طلع للواتساب خله يرجع لها).':'انقطع الاتصال بالسيرفر، جرّب مرة ثانية.';return}
       const inRoom=C.st.players.some(p=>p.id===id);
       if(!inRoom&&C.st.players.length>=C.st.cfg.max){err.textContent='الغرفة مليانة.';leaveRoom(true);return}
     }
-    pubOn(true);pubProg();
-    ls.set('wd-session',{code,id,name,bi:C.bi});
+    C.joined=true;pubOn(true);pubProg();
+    ls.set('wd-session',{code,id,name});
     history.replaceState(null,'',location.pathname+'?room='+code+(Q.get('broker')?'&broker='+encodeURIComponent(Q.get('broker')):''));
     onState();
   }finally{btn.disabled=false;btn.textContent=old}
@@ -664,7 +706,7 @@ function leaveRoom(silent){
     else if(C.me){pub('p/'+C.me.id,'');pubOn(false)}
     const cl=C.cl;setTimeout(()=>cl.end(),400);
   }
-  C.cl=null;C.st=null;clearTimeout(C.hostTimer);clearTimeout(C.hostLost);clearInterval(tick);
+  C.cl=null;C.st=null;clearInterval(C.beat);clearTimeout(C.hostTimer);clearTimeout(C.hostLost);clearInterval(tick);
   ls.set('wd-session',null);history.replaceState(null,'',location.pathname);
   S=null;$('cd').hidden=true;
   if(!silent){tab('ch');show('setup');refreshResume()}
@@ -694,17 +736,19 @@ function renderLobby(){
   $('lWa').href='https://wa.me/?text='+encodeURIComponent(`تحدّاني في Wordle 🟩🟨 (${modeName(s.cfg.mode)})\nالكود: ${s.code}\n${link}`);
   $('lCopy').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('انسخت الرابط')}catch(e){toast(link,4000)}};
   $('lSum').innerHTML=[s.cfg.max===2?'1 ضد 1':'مجموعة',modeName(s.cfg.mode),s.cfg.len+' حروف',s.cfg.rounds+(s.cfg.rounds===1?' جولة':' جولات'),s.cfg.time?(s.cfg.time/60)+' دقايق للجولة':'بدون وقت'].map(x=>`<span>${esc(x)}</span>`).join('');
-  $('lCount').textContent=`اللاعبين ${s.players.length} من ${s.cfg.max}`;
+  $('lCount').textContent=`اللاعبين ${s.players.length} من ${s.cfg.max}`;netStatus();
   paintPlayers($('lPlayers'));
   const ready=onlinePlayers().length>=2;
   $('lStart').hidden=!host;$('lStart').disabled=!ready||C.starting;
   $('lStart').textContent=C.starting?'نجيب الكلمة…':(s.round?'ابدأ من جديد':'ابدأ التحدي');
-  $('lWait').innerHTML=!inRoom?(s.phase==='lobby'?'<span class="spin"></span>ندخلك الغرفة…':'<span class="spin"></span>الجولة شغالة، بتدخل معهم الجولة الجاية'):host?(ready?'كل شي جاهز، ابدأ لما تبي.':'أرسل الكود لصاحبك، ننتظر لاعب ثاني على الأقل.'):'<span class="spin"></span>ننتظر المضيف يبدأ التحدي';
+  const hostAway=!host&&C.on[s.host]===false;
+  $('lWait').innerHTML=hostAway?'<span class="spin"></span>صاحب الغرفة مو فاتح صفحة اللعبة الحين. أول ما يرجع لها بتكمّلون.':!inRoom?(s.phase==='lobby'?'<span class="spin"></span>ندخلك الغرفة…':'<span class="spin"></span>الجولة شغالة، بتدخل معهم الجولة الجاية'):host?(ready?'كل شي جاهز، ابدأ لما تبي.':'أرسل الكود لصاحبك، ننتظر لاعب ثاني على الأقل.'):'<span class="spin"></span>ننتظر المضيف يبدأ التحدي';
 }
 const CROWN='<svg class="crown" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-label="المضيف"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 12H5z"/></svg>';
 function paintPlayers(ul){
   const s=C.st;
-  ul.innerHTML=s.players.map(p=>{const off=C.on[p.id]===false;return `<li class="${off?'off':''}"><span class="dot"></span>${p.id===s.host?CROWN:''}<span>${esc(p.name)}${p.id===C.me.id?' (أنت)':''}</span><small>${off?'غير متصل':(s.scores[p.id]?s.scores[p.id]+' نقطة':'')}</small></li>`}).join('');
+  const me=C.me&&!s.players.some(p=>p.id===C.me.id)?`<li class="off"><span class="dot"></span><span>${esc(C.me.name)} (أنت)</span><small>ننتظر المضيف يضيفك</small></li>`:'';
+  ul.innerHTML=s.players.map(p=>{const off=C.on[p.id]===false;return `<li class="${off?'off':''}"><span class="dot"></span>${p.id===s.host?CROWN:''}<span>${esc(p.name)}${p.id===C.me.id?' (أنت)':''}</span><small>${off?'غير متصل':(s.scores[p.id]?s.scores[p.id]+' نقطة':'')}</small></li>`}).join('')+me;
 }
 $('lStart').onclick=()=>hostStartRound();
 
@@ -867,7 +911,7 @@ refreshResume();
 const inv=(Q.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);
 if(inv){tab('ch');cSeg('join');$('code').value=inv;const s=sess();if(s&&s.code===inv&&$('pname').value.trim())openRoom(inv,false);else setTimeout(()=>$('pname').focus(),200)}
 window.addEventListener('pagehide',()=>{if(C.cl&&C.me)pubOn(false)});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C.cl&&C.me){pubOn(true);if(S&&S.ch&&S.t0)meta()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C.cl&&C.me){pubOn(true);if(isHost()&&C.st)pubState();if(S&&S.ch&&S.t0)meta()}});
 showScore();
 }
 </script>
