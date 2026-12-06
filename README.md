@@ -21,3 +21,4 @@
 - [Random Word API](https://github.com/RazorSh4rk/random-word-api) (مفتوح المصدر): يختار الكلمة العشوائية
 - [Free Dictionary API](https://github.com/meetDeveloper/freeDictionaryAPI) (مفتوح المصدر): يتحقق من الكلمات ويجيب التعريف
 - [Datamuse](https://www.datamuse.com/api/): تحقق احتياطي لصيغ الجمع والأفعال
+- [MyMemory](https://mymemory.translated.net/doc/spec.php) (مجاني): يترجم الكلمة وتعريفها للعربي في شاشة النتيجة

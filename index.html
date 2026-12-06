@@ -245,6 +245,10 @@ label,.lbl{font-weight:600;font-size:15px;margin-bottom:-8px}
 .k.no{background:light-dark(#3d4148,#08090b)!important;color:light-dark(#aeb3ba,#555a62)!important;text-decoration:line-through;text-decoration-thickness:2px}
 .def{direction:ltr;text-align:left;font-size:14px;line-height:1.45;max-width:520px}
 .def em{color:var(--mut);font-style:normal}
+.def .arw{direction:rtl;text-align:center;font-size:20px;font-weight:700;color:var(--ink);line-height:1.4}
+.def .ard{direction:rtl;text-align:center;color:var(--ink);font-size:15px;margin:4px 0 0}
+.def .end{direction:ltr;text-align:center;color:var(--mut);font-size:13px;margin:6px 0 0}
+.def .trl{display:block;margin-top:6px;color:var(--acc);font-weight:600;text-align:center;direction:rtl;font-size:13px}
 .doneBox{width:100%;max-width:520px;margin-top:auto;background:var(--soft);border-radius:16px;padding:14px;text-align:center;display:flex;flex-direction:column;gap:6px}
 .doneBox[hidden]{display:none}
 .doneBox h3{margin:0;font-size:20px}
@@ -298,6 +302,7 @@ label,.lbl{font-weight:600;font-size:15px;margin-bottom:-8px}
     <div class="podium" id="fPod"></div>
     <table class="res"><thead><tr><th>#</th><th>اللاعب</th><th class="num">نقاط</th><th class="num">الوقت</th></tr></thead><tbody id="fBody"></tbody></table>
     <p class="rhead" id="fLast"></p>
+    <div class="def" id="fDef" style="margin:0 auto"></div>
     <p class="wait" id="fWait"></p>
     <button id="fAgain" class="btn" type="button">تحدي جديد بنفس الشباب</button>
     <button id="fLeave" class="link" type="button">اطلع من الغرفة</button>
@@ -538,10 +543,39 @@ function finish(won,gaveUp){
   setTimeout(()=>{$('end').hidden=false;$('again').focus()},won?900:400);
 }
 const wordTiles=(el,w)=>{el.innerHTML='';[...w].forEach(c=>{const s=document.createElement('span');s.textContent=String(c).toUpperCase();el.append(s)})};
+/* meaning shown after a word: Arabic meaning of the word and of its definition (MyMemory, free, no key) + English definition */
+const AR_API=t=>`https://api.mymemory.translated.net/get?q=${encodeURIComponent(t)}&langpair=en|ar`;
+const trCache=new Map();
+async function toAr(t){
+  t=String(t||'').trim();if(!t)return '';
+  if(trCache.has(t))return trCache.get(t);
+  try{
+    const d=await (await fetch(AR_API(t),{signal:timeout(8000)})).json();
+    let x=String(d?.responseData?.translatedText||'').trim();
+    if(/MYMEMORY|QUERY LENGTH|INVALID/i.test(x)||!/[؀-ۿ]/.test(x))x='';
+    trCache.set(t,x);return x;
+  }catch(e){return ''}
+}
 function defBlock(m,o){
-  m.textContent='';
-  if(o.def){const em=document.createElement('em');em.textContent=o.pos?o.pos+' · ':'';m.append(em,o.def)}
-  const a=document.createElement('a');a.href=`https://translate.google.com/?sl=en&tl=ar&text=${encodeURIComponent(o.raw)}`;a.target='_blank';a.rel='noopener';a.textContent='ترجمها للعربي ↗';a.style.cssText='display:block;margin-top:6px;color:var(--acc);font-weight:600;text-align:center;direction:rtl';m.append(a);
+  const raw=String(o.raw||'').toLowerCase().trim();
+  if(!raw){m.textContent='';delete m.dataset.w;return}
+  if(m.dataset.w===raw)return;
+  m.dataset.w=raw;m.textContent='';
+  const mk=(tag,cls)=>{const e=document.createElement(tag);e.className=cls;return e};
+  const ar=mk('div','arw'),ard=mk('p','ard'),en=mk('p','end');
+  ar.textContent='نجيب معنى الكلمة…';
+  const paintEn=(def,pos)=>{en.textContent='';if(!def)return;const em=document.createElement('em');em.textContent=pos?pos+' · ':'';en.append(em,def)};
+  paintEn(o.def,o.pos);
+  const a=document.createElement('a');a.href=`https://translate.google.com/?sl=en&tl=ar&text=${encodeURIComponent(raw)}`;a.target='_blank';a.rel='noopener';a.className='trl';a.textContent='افتح في مترجم Google ↗';
+  m.append(ar,ard,en,a);
+  (async()=>{
+    let def=o.def,pos=o.pos;
+    if(!def){const r=await lookup(raw);def=r.def||'';pos=r.pos||'';if(m.dataset.w===raw)paintEn(def,pos)}
+    const [w,d]=await Promise.all([toAr(raw),def?toAr(def):Promise.resolve('')]);
+    if(m.dataset.w!==raw)return;
+    ar.textContent=w?`المعنى: ${w}`:'ما قدرت أجيب الترجمة، جرّب رابط المترجم تحت.';
+    ard.textContent=d;ard.hidden=!d;
+  })();
 }
 $('quit').onclick=()=>{
   if(!S||S.done)return;
@@ -899,6 +933,7 @@ function renderFinal(){
   $('fPod').innerHTML=order.map(i=>{const r=st[i];if(!r)return '<div class="pod"></div>';return `<div class="pod"><b>${esc(r.name)}</b><small>${r.pts} نقطة</small><div style="height:${h[i]}px;background:${col[i]}">${i+1}</div></div>`}).join('');
   $('fBody').innerHTML=st.map((r,i)=>`<tr class="${r.id===C.me.id?'me':''}"><td>${i+1}</td><td>${esc(r.name)}</td><td class="num pts">${r.pts}</td><td class="num">${fmt(r.ms)}</td></tr>`).join('');
   $('fLast').textContent=s.lastWord?`آخر كلمة: ${s.lastWord.toUpperCase()}`:'';
+  defBlock($('fDef'),{def:s.def,pos:s.pos,raw:s.lastWord||''});
   $('fAgain').hidden=!host;$('fAgain').disabled=!!C.starting;$('fAgain').textContent=C.starting?'نجيب الكلمة…':'تحدي جديد بنفس الشباب';
   $('fWait').innerHTML=host?'':'<span class="spin"></span>إذا المضيف بدأ تحدي جديد بتدخل معه تلقائياً';
 }
