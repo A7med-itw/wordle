@@ -130,14 +130,17 @@ label,.lbl{font-weight:600;font-size:15px;margin-bottom:-8px}
         <span class="lbl">نوع التحدي</span>
         <div class="chips" id="cMode" data-v="speed"><button type="button" data-v="speed" aria-pressed="true">الأسرع</button><button type="button" data-v="chances" aria-pressed="false">أقل محاولات</button></div>
         <p class="help" id="modeHelp"></p>
+        <span class="lbl">مين يختار الكلمة</span>
+        <div class="chips" id="cWord" data-v="random"><button type="button" data-v="random" aria-pressed="true">كلمة عشوائية</button><button type="button" data-v="host" aria-pressed="false">أنا أكتبها</button></div>
+        <p class="help" id="wordHelp"></p>
         <span class="lbl">عدد الحروف</span>
         <div class="chips" id="cLen" data-v="5"><button type="button" data-v="4" aria-pressed="false">4</button><button type="button" data-v="5" aria-pressed="true">5</button></div>
         <span class="lbl">الجولات</span>
         <div class="chips" id="cRounds" data-v="3"><button type="button" data-v="1" aria-pressed="false">1</button><button type="button" data-v="3" aria-pressed="true">3</button><button type="button" data-v="5" aria-pressed="false">5</button></div>
         <span class="lbl">وقت كل جولة</span>
         <div class="chips" id="cTime" data-v="180"><button type="button" data-v="0" aria-pressed="false">بدون</button><button type="button" data-v="120" aria-pressed="false">2 د</button><button type="button" data-v="180" aria-pressed="true">3 د</button><button type="button" data-v="300" aria-pressed="false">5 د</button></div>
-        <span class="lbl">الصعوبة</span>
-        <div class="chips" id="cDiff" data-v="easy"><button type="button" data-v="easy" aria-pressed="true">سهلة</button><button type="button" data-v="medium" aria-pressed="false">متوسطة</button><button type="button" data-v="hard" aria-pressed="false">صعبة</button></div>
+        <div class="pane" id="cDiffW"><span class="lbl">الصعوبة</span>
+        <div class="chips" id="cDiff" data-v="easy"><button type="button" data-v="easy" aria-pressed="true">سهلة</button><button type="button" data-v="medium" aria-pressed="false">متوسطة</button><button type="button" data-v="hard" aria-pressed="false">صعبة</button></div></div>
         <button id="makeBtn" class="btn" type="button">افتح الغرفة</button>
       </div>
       <p id="cErr" class="err" role="alert"></p>
@@ -281,6 +284,39 @@ label,.lbl{font-weight:600;font-size:15px;margin-bottom:-8px}
 .pod div{width:100%;border-radius:12px 12px 4px 4px;display:grid;place-items:center;color:#fff;font-size:28px;font-weight:700}
 .pod small{color:var(--mut);font-size:13px}
 </style>
+<section id="hw" class="scr">
+  <div class="card">
+    <p class="rhead" id="hwHead"></p>
+    <h1>اكتب كلمة الجولة</h1>
+    <p class="sub" id="hwSub"></p>
+    <label for="hwIn">الكلمة</label>
+    <div class="field">
+      <input id="hwIn" class="in" type="password" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="5">
+      <button id="hwEye" class="eye" type="button" aria-label="إظهار الكلمة"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    </div>
+    <label for="hwHint">تلميح (اختياري)</label>
+    <input id="hwHint" class="in sm" type="text" autocomplete="off" maxlength="40" placeholder="يطلع لهم وهم يخمّنون">
+    <p id="hwErr" class="err" role="alert"></p>
+    <button id="hwGo" class="btn" type="button">ابدأ الجولة</button>
+    <button id="hwBack" class="link" type="button">رجوع</button>
+  </div>
+</section>
+
+<style>
+.wgrid{width:100%;max-width:640px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:12px}
+.wgrid .opp{min-width:120px;padding:10px 12px}
+.wgrid .mini i{width:16px;height:16px;border-radius:3px}
+.wgrid .opp b{font-size:15px}
+</style>
+<section id="watch" class="scr">
+  <header class="top"><button id="wEnd" class="link" type="button">إنهاء الجولة</button><div class="meta" id="wMeta"></div></header>
+  <p class="rhead" id="wHead"></p>
+  <div class="ans" id="wWord"></div>
+  <p class="note" id="wHint"></p>
+  <div class="wgrid" id="wGrid"></div>
+  <p class="wait" id="wWait"></p>
+</section>
+
 <section id="round" class="scr">
   <div class="card">
     <p class="rhead" id="rHead"></p>
@@ -413,8 +449,9 @@ const apiErr=e=>e.message==='random'?'ما قدرت أوصل لـ Random Word AP
 
 /* ---------- small controls ---------- */
 const chipVal=id=>$(id).dataset.v;
-document.querySelectorAll('.chips').forEach(c=>c.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b||b===c)return;c.dataset.v=b.dataset.v;c.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(c.id==='cMode')modeHelp()}));
+document.querySelectorAll('.chips').forEach(c=>c.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b||b===c)return;c.dataset.v=b.dataset.v;c.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(c.id==='cMode')modeHelp();if(c.id==='cWord')wordHelp()}));
 const modeHelp=()=>{$('modeHelp').textContent=chipVal('cMode')==='speed'?'أول واحد يحلّها ياخذ أكثر نقاط، والأسرع يفوز.':'كل ما حليتها بمحاولات أقل زادت نقاطك، والوقت يفصل بين المتعادلين.'};modeHelp();
+const wordHelp=()=>{const h=chipVal('cWord')==='host';$('wordHelp').textContent=h?'أنت تكتب كلمة كل جولة وتتفرج عليهم وهم يخمّنون، وما تدخل في الترتيب.':'كل جولة تجي كلمة عشوائية، وأنت تلعب معهم.';$('cDiffW').hidden=h};wordHelp();
 const tab=t=>{$('tabPlay').setAttribute('aria-selected',t==='play');$('tabCh').setAttribute('aria-selected',t==='ch');$('tPlay').hidden=t!=='play';$('tCh').hidden=t!=='ch'};
 $('tabPlay').onclick=()=>tab('play');$('tabCh').onclick=()=>tab('ch');
 const cSeg=m=>{$('cJoinT').setAttribute('aria-pressed',m==='join');$('cMakeT').setAttribute('aria-pressed',m==='make');$('cJoin').hidden=m!=='join';$('cMake').hidden=m!=='make';$('cErr').textContent=''};
@@ -473,7 +510,7 @@ function build(){
 }
 function paintHint(){
   const h=$('hintTxt');h.textContent='';
-  if(!S.hint||S.ch)return;
+  if(!S.hint||(S.ch&&!S.hostHint))return;
   if(!S.hintShown){const b=document.createElement('button');b.className='hbtn';b.type='button';b.textContent='اظهر التلميح';b.onclick=()=>{S.hintShown=true;paintHint()};h.append(b);return}
   if(S.src==='random'){const p=document.createElement('p');p.className='def';p.style.margin='0';const em=document.createElement('em');em.textContent=S.pos?S.pos+' · ':'';p.append(em,S.hint);h.append(p);return}
   const s=document.createElement('span');s.append('تلميح: ');const bb=document.createElement('b');bb.textContent=S.hint;s.append(bb);h.append(s);
@@ -710,7 +747,7 @@ async function openRoom(code,create){
     if(!ok){mux.end();C.me=null;err.textContent='ما قدرت أتصل بسيرفر التحدي. تأكد من النت، أو جرّب تبدّل بين الواي فاي وبيانات الجوال.';return}
     wire(mux);
     if(create){
-      C.st={v:1,code,host:id,cfg:{max:+chipVal('cMax'),mode:chipVal('cMode'),len:+chipVal('cLen'),rounds:+chipVal('cRounds'),time:+chipVal('cTime'),diff:chipVal('cDiff'),tries:6},
+      C.st={v:1,code,host:id,cfg:{max:+chipVal('cMax'),mode:chipVal('cMode'),len:+chipVal('cLen'),rounds:+chipVal('cRounds'),time:+chipVal('cTime'),diff:chipVal('cDiff'),src:chipVal('cWord'),tries:6},ref:chipVal('cWord')==='host'?id:'',
         phase:'lobby',round:0,players:[{id,name}],scores:{},times:{},last:[],used:[],w:'',def:'',pos:'',startTs:0};
       pubState();
     }else{
@@ -757,11 +794,15 @@ function onState(){
   if(s.phase==='closed'){toast('المضيف قفل الغرفة',2600);leaveRoom();return}
   const inRoom=s.players.some(p=>p.id===C.me.id);
   if(s.phase==='lobby'||!inRoom){C.played=s.phase==='lobby'?0:C.played;renderLobby();show('lobby');return}
-  if(s.phase==='play'){startRoundLocal();return}
+  if(C.hold==='hw'&&isHost()&&s.phase!=='play'){return}
+  if(s.phase==='play'){if(isRef(C.me.id)){renderWatch();show('watch')}else startRoundLocal();return}
   if(s.phase==='roundEnd'){C.played=s.round;$('cd').hidden=true;renderRound();show('round');return}
   if(s.phase==='final'){C.played=s.round;$('cd').hidden=true;renderFinal();show('final');return}
 }
 const modeName=m=>m==='speed'?'الأسرع':'أقل محاولات';
+const hostWords=()=>C.st&&C.st.cfg.src==='host';
+const isRef=id=>hostWords()&&id===C.st.ref;
+const guessers=()=>C.st.players.filter(p=>!isRef(p.id));
 const onlinePlayers=()=>C.st.players.filter(p=>C.on[p.id]!==false);
 function renderLobby(){
   const s=C.st,host=isHost(),inRoom=s.players.some(p=>p.id===C.me.id);
@@ -769,12 +810,12 @@ function renderLobby(){
   const link=location.origin+location.pathname+'?room='+s.code+(Q.get('broker')?'&broker='+encodeURIComponent(Q.get('broker')):'');
   $('lWa').href='https://wa.me/?text='+encodeURIComponent(`تحدّاني في Wordle 🟩🟨 (${modeName(s.cfg.mode)})\nالكود: ${s.code}\n${link}`);
   $('lCopy').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('انسخت الرابط')}catch(e){toast(link,4000)}};
-  $('lSum').innerHTML=[s.cfg.max===2?'1 ضد 1':'مجموعة',modeName(s.cfg.mode),s.cfg.len+' حروف',s.cfg.rounds+(s.cfg.rounds===1?' جولة':' جولات'),s.cfg.time?(s.cfg.time/60)+' دقايق للجولة':'بدون وقت'].map(x=>`<span>${esc(x)}</span>`).join('');
+  $('lSum').innerHTML=[s.cfg.max===2?'1 ضد 1':'مجموعة',modeName(s.cfg.mode),s.cfg.len+' حروف',s.cfg.rounds+(s.cfg.rounds===1?' جولة':' جولات'),s.cfg.time?(s.cfg.time/60)+' دقايق للجولة':'بدون وقت',...(hostWords()?['المضيف يكتب الكلمة']:[])].map(x=>`<span>${esc(x)}</span>`).join('');
   $('lCount').textContent=`اللاعبين ${s.players.length} من ${s.cfg.max}`;netStatus();
   paintPlayers($('lPlayers'));
   const ready=onlinePlayers().length>=2;
   $('lStart').hidden=!host;$('lStart').disabled=!ready||C.starting;
-  $('lStart').textContent=C.starting?'نجيب الكلمة…':(s.round?'ابدأ من جديد':'ابدأ التحدي');
+  $('lStart').textContent=C.starting?'نجيب الكلمة…':hostWords()?'اكتب الكلمة وابدأ':(s.round?'ابدأ من جديد':'ابدأ التحدي');
   const hostAway=!host&&C.on[s.host]===false;
   $('lWait').innerHTML=hostAway?'<span class="spin"></span>صاحب الغرفة مو فاتح صفحة اللعبة الحين. أول ما يرجع لها بتكمّلون.':!inRoom?(s.phase==='lobby'?'<span class="spin"></span>ندخلك الغرفة…':'<span class="spin"></span>الجولة شغالة، بتدخل معهم الجولة الجاية'):host?(ready?'كل شي جاهز، ابدأ لما تبي.':'أرسل الكود لصاحبك، ننتظر لاعب ثاني على الأقل.'):'<span class="spin"></span>ننتظر المضيف يبدأ التحدي';
 }
@@ -782,7 +823,7 @@ const CROWN='<svg class="crown" width="18" height="18" viewBox="0 0 24 24" fill=
 function paintPlayers(ul){
   const s=C.st;
   const me=C.me&&!s.players.some(p=>p.id===C.me.id)?`<li class="off"><span class="dot"></span><span>${esc(C.me.name)} (أنت)</span><small>ننتظر المضيف يضيفك</small></li>`:'';
-  ul.innerHTML=s.players.map(p=>{const off=C.on[p.id]===false;return `<li class="${off?'off':''}"><span class="dot"></span>${p.id===s.host?CROWN:''}<span>${esc(p.name)}${p.id===C.me.id?' (أنت)':''}</span><small>${off?'غير متصل':(s.scores[p.id]?s.scores[p.id]+' نقطة':'')}</small></li>`}).join('')+me;
+  ul.innerHTML=s.players.map(p=>{const off=C.on[p.id]===false;return `<li class="${off?'off':''}"><span class="dot"></span>${p.id===s.host?CROWN:''}<span>${esc(p.name)}${p.id===C.me.id?' (أنت)':''}</span><small>${off?'غير متصل':isRef(p.id)?'يكتب الكلمة':(s.scores[p.id]?s.scores[p.id]+' نقطة':'')}</small></li>`}).join('')+me;
 }
 $('lStart').onclick=()=>hostStartRound();
 
@@ -803,8 +844,42 @@ function hostOnPresence(id){
   renderLobbyIfOn();
 }
 const renderLobbyIfOn=()=>{if($('lobby').classList.contains('on'))renderLobby();if($('round').classList.contains('on'))renderRound();if($('final').classList.contains('on'))renderFinal()};
+function openWordScreen(){
+  const s=C.st;C.hold='hw';
+  $('hwHead').textContent=`جولة ${s.phase==='final'?1:s.round+1} من ${s.cfg.rounds}`;
+  $('hwSub').textContent=`${s.cfg.len} حروف، ولازم تكون كلمة إنجليزية من القاموس. اللاعبين ما يشوفونها.`;
+  $('hwIn').value='';$('hwIn').maxLength=s.cfg.len;$('hwIn').type='password';$('hwHint').value='';$('hwErr').textContent='';
+  show('hw');
+}
+$('hwEye').onclick=()=>{const i=$('hwIn');i.type=i.type==='password'?'text':'password'};
+$('hwBack').onclick=()=>{C.hold='';onState()};
+['hwIn','hwHint'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')$('hwGo').click()}));
+$('hwGo').onclick=async()=>{
+  const s=C.st,err=$('hwErr'),btn=$('hwGo');err.textContent='';
+  const w=$('hwIn').value.trim().toLowerCase();
+  if(!/^[a-z]+$/.test(w)){err.textContent='حروف إنجليزية بس، بدون مسافات.';return}
+  if(w.length!==s.cfg.len){err.textContent=`الكلمة لازم تكون ${s.cfg.len} حروف.`;return}
+  btn.disabled=true;btn.textContent='نتأكد من القاموس…';
+  const r=await lookup(w);
+  btn.disabled=false;btn.textContent='ابدأ الجولة';
+  if(r.unknown){err.textContent='ما قدرت أوصل للقاموس، تأكد من النت وجرّب مرة ثانية.';return}
+  if(!r.valid){err.textContent='هذي مو موجودة في القاموس الإنجليزي، جرّب كلمة ثانية.';return}
+  if(!guessers().some(p=>C.on[p.id]!==false)){err.textContent='ما في لاعبين متصلين الحين.';return}
+  C.hold='';document.activeElement?.blur();
+  hostBegin({w,def:r.def,pos:r.pos,hint:$('hwHint').value.trim().slice(0,40)});
+};
+function hostBegin(p){
+  const s=C.st;
+  if(s.phase==='final'){s.round=0;s.scores={};s.times={};s.last=[]}
+  s.ref=hostWords()?C.me.id:'';
+  s.round++;s.phase='play';s.w=enc(p.w);s.def=p.def;s.pos=p.pos;s.hint=p.hint||'';s.startTs=Date.now();
+  pubState();onState();
+  clearTimeout(C.hostTimer);
+  if(s.cfg.time)C.hostTimer=setTimeout(()=>hostEnd(),s.cfg.time*1000+3500+6000);
+}
 async function hostStartRound(){
   if(!isHost()||C.starting)return;
+  if(hostWords()){openWordScreen();return}
   const s=C.st;
   if(s.phase==='final'){s.round=0;s.scores={};s.times={};s.last=[]}
   C.starting=true;renderLobbyIfOn();
@@ -812,24 +887,21 @@ async function hostStartRound(){
   try{
     const p=await pickWord(s.cfg.len,s.cfg.diff,s.used||[]);
     s.used=[...(s.used||[]),p.w].slice(-30);
-    s.round++;s.phase='play';s.w=enc(p.w);s.def=p.def;s.pos=p.pos;s.startTs=Date.now();
-    pubState();onState();
-    clearTimeout(C.hostTimer);
-    if(s.cfg.time)C.hostTimer=setTimeout(()=>hostEnd(),s.cfg.time*1000+3500+6000);
+    hostBegin({w:p.w,def:p.def,pos:p.pos});
   }catch(e){toast(apiErr(e),3500)}
   C.starting=false;[$('rNext'),$('fAgain')].forEach(b=>{b.disabled=false});renderLobbyIfOn();
 }
 function hostCheck(){
   const s=C.st;if(!isHost()||s.phase!=='play')return;
-  const all=s.players.every(p=>{const g=C.prog[p.id];return (g&&g.rk===s.w&&g.done)||gone(p.id)});
+  const all=guessers().every(p=>{const g=C.prog[p.id];return (g&&g.rk===s.w&&g.done)||gone(p.id)});
   const late=s.cfg.time&&Date.now()-s.startTs>s.cfg.time*1000+3500+6000;
   if(all||late)hostEnd();
 }
 function hostEnd(){
   const s=C.st;if(!isHost()||s.phase!=='play')return;
   clearTimeout(C.hostTimer);
-  const P=s.players.length,tr=s.cfg.tries;
-  const rows=s.players.map(p=>{const g=C.prog[p.id];const ok=g&&g.rk===s.w;return {id:p.id,name:p.name,solved:!!(ok&&g.solved),used:ok?g.used:0,ms:ok&&g.solved?g.ms:null}});
+  const P=guessers().length,tr=s.cfg.tries;
+  const rows=guessers().map(p=>{const g=C.prog[p.id];const ok=g&&g.rk===s.w;return {id:p.id,name:p.name,solved:!!(ok&&g.solved),used:ok?g.used:0,ms:ok&&g.solved?g.ms:null}});
   const solvers=rows.filter(r=>r.solved);
   if(s.cfg.mode==='speed'){solvers.sort((a,b)=>a.ms-b.ms);solvers.forEach((r,i)=>r.pts=Math.max(1,P-i))}
   else{solvers.forEach(r=>r.pts=tr-r.used+1);solvers.sort((a,b)=>b.pts-a.pts||a.ms-b.ms)}
@@ -839,7 +911,7 @@ function hostEnd(){
   s.lastWord=dec(s.w);s.phase=s.round>=s.cfg.rounds?'final':'roundEnd';
   pubState();onState();
 }
-setInterval(()=>{if(C.st&&C.st.phase==='play')hostCheck()},2000);
+setInterval(()=>{if(C.st&&C.st.phase==='play')hostCheck();if($('watch').classList.contains('on'))watchMeta()},1000);
 
 /* host hand-over if the host's phone drops for 25s */
 function watchHost(){
@@ -860,6 +932,7 @@ function startRoundLocal(){
   const word=dec(s.w);if(!word)return;
   S=newGame(word,{t:s.cfg.tries,src:'ch',def:s.def,pos:s.pos});
   S.ch=true;S.round=s.round;S.rk=s.w;S.limit=s.cfg.time*1000;
+  if(hostWords()&&s.hint){S.hint=s.hint;S.hintShown=true;S.hostHint=true}
   const saved=ls.get('wd-round',null);
   build();show('play');paintLive();
   if(saved&&saved.code===s.code&&saved.round===s.round&&saved.w===s.w){
@@ -869,7 +942,7 @@ function startRoundLocal(){
     meta();return;
   }
   S.locked=true;pubProg({rk:s.w,round:s.round,rows:[],solved:false,used:0,ms:null,done:false});
-  let n=3;$('cdN').textContent=n;$('cdT').textContent=`جولة ${s.round} من ${s.cfg.rounds} · ${modeName(s.cfg.mode)}`;$('cd').hidden=false;
+  let n=3;$('cdN').textContent=n;$('cdT').textContent=`جولة ${s.round} من ${s.cfg.rounds} · ${modeName(s.cfg.mode)}`+(hostWords()?` · كلمة ${(s.players.find(p=>p.id===s.ref)||{}).name||'المضيف'}`:'');$('cd').hidden=false;
   const iv=setInterval(()=>{n--;if(n>0){$('cdN').textContent=n;$('cdN').style.animation='none';void $('cdN').offsetWidth;$('cdN').style.animation=''}else{clearInterval(iv);$('cd').hidden=true;S.locked=false;S.t0=Date.now();saveRound();beginTimer()}},1000);
 }
 function saveRound(){if(S&&S.ch)ls.set('wd-round',{code:C.st.code,round:S.round,w:C.st.w,t0:S.t0,g:S.rows.map(r=>r.join(''))})}
@@ -899,33 +972,62 @@ function showDone(solved,quiet){
   paintLive();
 }
 function paintLive(){
+  if(C.st&&$('watch').classList.contains('on'))renderWatch();
   if(!C.st||!$('play').classList.contains('on')||!S||!S.ch)return;
   const s=C.st,tr=s.cfg.tries;
-  $('opps').innerHTML=s.players.filter(p=>p.id!==C.me.id).map(p=>{
+  $('opps').innerHTML=guessers().filter(p=>p.id!==C.me.id).map(p=>{
     const g=C.prog[p.id],ok=g&&g.rk===s.w,rows=ok?g.rows:[],off=C.on[p.id]===false;
     const cells=Array.from({length:tr},(_,i)=>{const r=rows[i]||'';return Array.from({length:s.cfg.len},(_,j)=>`<i class="${r[j]||''}"></i>`).join('')}).join('');
     const st=off?'غير متصل':!ok?'…':g.solved?`<small class="win">✓ ${fmt(g.ms)}</small>`:g.done?'ما حلّها':`يلعب · ${rows.length}/${tr}`;
     return `<div class="opp"><b>${esc(p.name)}</b><div class="mini" style="grid-template-columns:repeat(${s.cfg.len},8px)">${cells}</div>${st.startsWith('<small')?st:`<small>${st}</small>`}</div>`;
   }).join('');
   if(!$('doneBox').hidden){
-    const left=s.players.filter(p=>{const g=C.prog[p.id];return !(g&&g.rk===s.w&&g.done)&&C.on[p.id]!==false}).length;
+    const left=guessers().filter(p=>{const g=C.prog[p.id];return !(g&&g.rk===s.w&&g.done)&&C.on[p.id]!==false}).length;
     $('dbM').innerHTML=left?`<span class="spin"></span>ننتظر ${left} ${left===1?'لاعب':'لاعبين'} يخلّصون`:'<span class="spin"></span>نجمع النتايج…';
   }
 }
+
+/* the host watches while the others guess their word */
+function renderWatch(){
+  const s=C.st,tr=s.cfg.tries;
+  $('wHead').textContent=`جولة ${s.round} من ${s.cfg.rounds} · ${modeName(s.cfg.mode)}`;
+  wordTiles($('wWord'),dec(s.w));
+  $('wHint').textContent=s.hint?`التلميح: ${s.hint}`:'';
+  $('wGrid').innerHTML=guessers().map(p=>{
+    const g=C.prog[p.id],ok=g&&g.rk===s.w,rows=ok?g.rows:[],off=C.on[p.id]===false;
+    const cells=Array.from({length:tr},(_,i)=>{const r=rows[i]||'';return Array.from({length:s.cfg.len},(_,j)=>`<i class="${r[j]||''}"></i>`).join('')}).join('');
+    const st=off?'غير متصل':!ok?'…':g.solved?`<small class="win">✓ ${rows.length}/${tr} · ${fmt(g.ms)}</small>`:g.done?'ما حلّها':`يلعب · ${rows.length}/${tr}`;
+    return `<div class="opp"><b>${esc(p.name)}</b><div class="mini" style="grid-template-columns:repeat(${s.cfg.len},16px)">${cells}</div>${st.startsWith('<small')?st:`<small>${st}</small>`}</div>`;
+  }).join('');
+  const left=guessers().filter(p=>{const g=C.prog[p.id];return !(g&&g.rk===s.w&&g.done)&&C.on[p.id]!==false}).length;
+  $('wWait').innerHTML=left?`<span class="spin"></span>${left} ${left===1?'لاعب يخمّن':'لاعبين يخمّنون'}…`:'<span class="spin"></span>نجمع النتايج…';
+  watchMeta();
+}
+function watchMeta(){
+  const s=C.st;if(!s||s.phase!=='play')return;
+  const el=Date.now()-s.startTs-3000;
+  $('wMeta').textContent=s.cfg.time?`باقي ${fmt(Math.max(0,s.cfg.time*1000-el))}`:`${fmt(Math.max(0,el))}`;
+}
+$('wEnd').onclick=()=>{
+  const b=$('wEnd');
+  if(b.dataset.sure){delete b.dataset.sure;b.textContent='إنهاء الجولة';hostEnd();return}
+  b.dataset.sure='1';b.textContent='متأكد؟ اضغط مرة ثانية';
+  setTimeout(()=>{delete b.dataset.sure;b.textContent='إنهاء الجولة'},3000);
+};
 
 /* round + final screens */
 function renderRound(){
   const s=C.st,host=isHost();
   $('rHead').textContent=`جولة ${s.round} من ${s.cfg.rounds}`;
   const me=s.last.find(r=>r.id===C.me.id);
-  $('rTitle').textContent=!me?'خلصت الجولة':s.last[0]?.id===C.me.id&&me.solved?'فزت بالجولة!':me.solved?'حلّيتها!':'ما ضبطت هالمرة';
+  $('rTitle').textContent=isRef(C.me.id)?(s.last.some(r=>r.solved)?`${s.last[0].name} حلّها أول`:'محد حلّها!'):!me?'خلصت الجولة':s.last[0]?.id===C.me.id&&me.solved?'فزت بالجولة!':me.solved?'حلّيتها!':'ما ضبطت هالمرة';
   wordTiles($('rWord'),s.lastWord||'');defBlock($('rDef'),{def:s.def,pos:s.pos,raw:s.lastWord||''});
   $('rBody').innerHTML=s.last.map((r,i)=>`<tr class="${r.id===C.me.id?'me':''}"><td>${i+1}</td><td>${esc(r.name)}</td><td>${r.solved?'✓ '+r.used+'/'+s.cfg.tries:'✗'}</td><td class="num">${r.solved?fmt(r.ms):'—'}</td><td class="num pts">+${r.pts}</td></tr>`).join('');
   $('rTot').innerHTML=standings().map((r,i)=>`<tr class="${r.id===C.me.id?'me':''}"><td>${i+1}</td><td>${esc(r.name)}</td><td class="num pts">${r.pts}</td></tr>`).join('');
-  $('rNext').hidden=!host;$('rNext').disabled=!!C.starting;$('rNext').textContent=C.starting?'نجيب الكلمة…':'الجولة الجاية';
+  $('rNext').hidden=!host;$('rNext').disabled=!!C.starting;$('rNext').textContent=C.starting?'نجيب الكلمة…':hostWords()?'اكتب كلمة الجولة الجاية':'الجولة الجاية';
   $('rWait').innerHTML=host?'':'<span class="spin"></span>ننتظر المضيف يبدأ الجولة الجاية';
 }
-const standings=()=>C.st.players.map(p=>({id:p.id,name:p.name,pts:C.st.scores[p.id]||0,ms:C.st.times[p.id]||0})).sort((a,b)=>b.pts-a.pts||a.ms-b.ms);
+const standings=()=>C.st.players.filter(p=>!isRef(p.id)||C.st.scores[p.id]).map(p=>({id:p.id,name:p.name,pts:C.st.scores[p.id]||0,ms:C.st.times[p.id]||0})).sort((a,b)=>b.pts-a.pts||a.ms-b.ms);
 function renderFinal(){
   const s=C.st,host=isHost(),st=standings();
   $('fTitle').textContent=st[0]?.id===C.me.id?'أنت البطل!':`البطل: ${st[0]?.name||''}`;
@@ -934,7 +1036,7 @@ function renderFinal(){
   $('fBody').innerHTML=st.map((r,i)=>`<tr class="${r.id===C.me.id?'me':''}"><td>${i+1}</td><td>${esc(r.name)}</td><td class="num pts">${r.pts}</td><td class="num">${fmt(r.ms)}</td></tr>`).join('');
   $('fLast').textContent=s.lastWord?`آخر كلمة: ${s.lastWord.toUpperCase()}`:'';
   defBlock($('fDef'),{def:s.def,pos:s.pos,raw:s.lastWord||''});
-  $('fAgain').hidden=!host;$('fAgain').disabled=!!C.starting;$('fAgain').textContent=C.starting?'نجيب الكلمة…':'تحدي جديد بنفس الشباب';
+  $('fAgain').hidden=!host;$('fAgain').disabled=!!C.starting;$('fAgain').textContent=C.starting?'نجيب الكلمة…':hostWords()?'تحدي جديد (تكتب أول كلمة)':'تحدي جديد بنفس الشباب';
   $('fWait').innerHTML=host?'':'<span class="spin"></span>إذا المضيف بدأ تحدي جديد بتدخل معه تلقائياً';
 }
 $('rNext').onclick=()=>hostStartRound();
