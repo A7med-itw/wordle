@@ -406,6 +406,49 @@ label,.lbl{font-weight:600;font-size:15px;margin-bottom:-8px}
 <div class="cd" id="cd" hidden><div><b id="cdN">3</b><p id="cdT"></p></div></div>
 <div class="toast" id="toast" role="status"></div>
 
+<style>
+.chatbtn{position:fixed;z-index:7;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;border:0;background:var(--acc);color:#fff;display:grid;place-items:center;box-shadow:0 4px 14px rgb(0 0 0/.25)}
+.chatbtn[hidden]{display:none}
+body.inplay .chatbtn{top:calc(max(16px,env(safe-area-inset-top)) + 2px);bottom:auto;right:max(108px,calc(50% - 150px));width:44px;height:44px}
+.chatbtn.muted{background:var(--key);color:var(--mut);box-shadow:none}
+.badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#d64545;color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;padding:0 5px}
+.badge[hidden]{display:none}
+.bubbles{position:fixed;z-index:7;top:calc(max(16px,env(safe-area-inset-top)) + 56px);left:50%;transform:translateX(-50%);width:min(92vw,420px);display:grid;gap:6px;pointer-events:none}
+.bub{justify-self:center;max-width:100%;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:16px;font-size:15px;line-height:1.4;box-shadow:0 4px 14px rgb(0 0 0/.2);animation:bin .25s ease-out;overflow-wrap:anywhere;transition:opacity .3s,transform .3s}
+.bub b{margin-inline-end:6px;color:var(--near)}
+.bub.sys{background:var(--ok);color:#fff}
+.bub.big{font-size:26px;padding:4px 14px}.bub.big b{font-size:15px;vertical-align:middle}
+.bub.out{opacity:0;transform:translateY(-6px)}
+@keyframes bin{from{opacity:0;transform:translateY(-8px) scale(.96)}}
+.sheet{position:fixed;z-index:8;left:0;right:0;bottom:0;height:min(64dvh,560px);max-width:560px;margin:0 auto;background:var(--bg);border-radius:20px 20px 0 0;box-shadow:0 -8px 30px rgb(0 0 0/.3);display:flex;flex-direction:column;gap:10px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));animation:up .2s ease-out}
+.sheet[hidden]{display:none}
+@keyframes up{from{transform:translateY(30px);opacity:0}}
+.shead{display:flex;align-items:center;gap:10px}
+.shead b{font-size:18px}
+.sw{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut);margin-inline-start:auto;min-height:44px}
+.sw input{width:20px;height:20px;accent-color:var(--acc)}
+.clog{list-style:none;margin:0;padding:0;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.clog li{align-self:flex-start;max-width:85%;background:var(--soft);padding:7px 12px;border-radius:14px;overflow-wrap:anywhere;line-height:1.45}
+.clog li.me{align-self:flex-end;background:var(--acc);color:#fff}
+.clog li small{display:block;font-size:12px;opacity:.75;font-weight:600}
+.clog li.sys{align-self:center;background:none;color:var(--ok);font-weight:600;font-size:14px;text-align:center}
+.clog li.hint{align-self:center;background:none;color:var(--mut);font-size:14px}
+.reacts,.quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:none}
+.reacts::-webkit-scrollbar,.quick::-webkit-scrollbar{display:none}
+.reacts button{flex:none;width:44px;height:44px;border-radius:12px;border:0;background:var(--soft);font-size:22px;padding:0}
+.quick button{flex:none;min-height:40px;border-radius:99px;border:2px solid var(--line);background:none;padding:0 14px;font-weight:600;font-size:14px;white-space:nowrap}
+.cform{display:flex;gap:8px;flex:none}.cform .in{flex:1;height:46px}.cform .btn{width:auto;min-height:46px;padding:0 18px}
+</style>
+<button id="chatBtn" class="chatbtn" type="button" aria-label="الشات" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5" stroke-linecap="round"/></svg><span id="chatBadge" class="badge" hidden></span></button>
+<div id="bubbles" class="bubbles" aria-live="polite"></div>
+<div id="chatSheet" class="sheet" role="dialog" aria-label="الشات" hidden>
+  <div class="shead"><b>الشات</b><label class="sw"><input type="checkbox" id="chatMute">اخفي الرسائل أثناء اللعب</label><button id="chatClose" class="link" type="button">إغلاق</button></div>
+  <ul id="chatLog" class="clog"></ul>
+  <div class="reacts" id="chatReacts"></div>
+  <div class="quick" id="chatQuick"></div>
+  <form id="chatForm" class="cform" autocomplete="off"><input id="chatIn" class="in sm" maxlength="60" placeholder="اكتب مهايط…" enterkeyhint="send"><button class="btn" type="submit">أرسل</button></form>
+</div>
+
 <script src="https://unpkg.com/mqtt@5.16.1/dist/mqtt.min.js"></script>
 <script>
 {
@@ -432,7 +475,7 @@ const ls={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.
 stats=ls.get('wordle-duo',stats);recent=ls.get('wordle-duo-recent',[]);
 const store=()=>{ls.set('wordle-duo',stats);ls.set('wordle-duo-recent',recent.slice(-40))};
 const showScore=()=>{$('score').textContent=stats.p?`النتيجة لحد الحين: ${stats.w} فوز من ${stats.p} جولات`:''};
-const show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));window.scrollTo(0,0)};
+const show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.body.classList.toggle('inplay',id==='play');window.scrollTo(0,0)};
 const toast=(m,ms=1900)=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),ms)};
 const timeout=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal};
 const fmt=ms=>{if(ms==null||!isFinite(ms))return '—';const s=ms/1000;return s<60?s.toFixed(1)+'ث':`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`};
@@ -661,6 +704,7 @@ $('copy').onclick=async()=>{if(!S)return;try{await navigator.clipboard.writeText
 $('kb').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)press(b.dataset.k)});
 document.addEventListener('keydown',e=>{
   if(!$('play').classList.contains('on')||!$('end').hidden||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.target&&e.target.closest&&e.target.closest('input,textarea'))return;
   if(e.key==='Enter'){e.preventDefault();press('ENTER')}
   else if(e.key==='Backspace'){e.preventDefault();press('BACK')}
   else if(/^[a-zA-Z]$/.test(e.key))press(e.key.toUpperCase());
@@ -725,7 +769,7 @@ function wire(mux){
   mux.on('offline',()=>toast('انقطع الاتصال، نحاول نرجع…',2500));
   mux.on('connect',()=>{if(C.me&&C.st){pubOn(true);pubProg();if(isHost())pubState()}});
   mux.on('status',netStatus);
-  mux.subscribe([C.base+'state',C.base+'p/+',C.base+'on/+',C.base+'hi/+'],{qos:1});
+  mux.subscribe([C.base+'state',C.base+'p/+',C.base+'on/+',C.base+'hi/+',C.base+'chat'],{qos:1});
   clearInterval(C.beat);
   C.beat=setInterval(()=>{if(!C.cl||!C.st)return;if(isHost())pubState();else if(document.visibilityState==='visible')pubOn(true)},15000);
 }
@@ -759,10 +803,11 @@ function onMsg(topic,buf,bi){
     if(C.st&&(s.seq||0)<=(C.st.seq||0))return;
     C.st=s;if(C.joined)onState();watchHost();return;
   }
+  if(rel==='chat'){onChat(txt);return}
   const [kind,id]=rel.split('/');
   if(kind==='hi'){if(isHost()&&C.st){const now=Date.now();if(now-(C.hiAt||0)>1200){C.hiAt=now;pubState()}}return}
   if(kind==='p'){
-    if(!txt){delete C.prog[id]}else{try{const p=JSON.parse(txt);if(C.prog[id]&&p.ts<C.prog[id].ts)return;C.prog[id]=p}catch(e){return}}
+    if(!txt){delete C.prog[id]}else{try{const p=JSON.parse(txt);if(C.prog[id]&&p.ts<C.prog[id].ts)return;C.prog[id]=p;chatEvent(id,p)}catch(e){return}}
     hostOnProg(id);paintLive();return;
   }
   if(kind==='on'){
@@ -808,7 +853,7 @@ async function openRoom(code,create,ui={}){
       if((C.st.banned||[]).includes(id)){err.textContent='المضيف طلّعك من هالغرفة.';leaveRoom(true);return}
       if(!inRoom&&C.st.players.length>=C.st.cfg.max){err.textContent='الغرفة مليانة.';leaveRoom(true);return}
     }
-    C.joined=true;browseStop();pubOn(true);pubProg();
+    C.joined=true;browseStop();chatOn(true);pubOn(true);pubProg();
     ls.set('wd-session',{code,id,name});
     history.replaceState(null,'',location.pathname+'?room='+code+(Q.get('broker')?'&broker='+encodeURIComponent(Q.get('broker')):''));
     onState();
@@ -826,7 +871,7 @@ function leaveRoom(silent){
   }
   C.cl=null;C.st=null;clearInterval(C.beat);clearTimeout(C.hostTimer);clearTimeout(C.hostLost);clearInterval(tick);
   ls.set('wd-session',null);history.replaceState(null,'',location.pathname);
-  S=null;$('cd').hidden=true;
+  S=null;$('cd').hidden=true;chatOn(false);
   if(!silent){tab('ch');show('setup');refreshResume()}
 }
 ['lLeave','rLeave','fLeave'].forEach(id=>$(id).onclick=()=>{
@@ -1097,6 +1142,76 @@ function renderFinal(){
 }
 $('rNext').onclick=()=>hostStartRound();
 $('fAgain').onclick=()=>hostStartRound();
+
+/* room chat: hype phrases, reactions, short messages; bubbles pop over the game and can be hidden */
+const HYPE=['يلا يلا! 🔥','خلاص عرفتها 😏','سهلة هذي!','ما بتلحقون عليّ 🏃','قريب قريب!','يا ساتر 😱','الحظ معي اليوم 🍀','شد حيلك!','كفو! 👏','وين الذكاء؟ 🤔','أنا البطل 👑','ما تعرفونها 😂','هذي صعبة والله','باقي لي حرف!','زين زين 👌','استسلموا 🏳️','جولة ثانية؟ 😤'];
+const REACTS=['🔥','😂','👏','😱','🤯','😎','💪','🐢','👑','😭'];
+const CH={log:[],unread:0,open:false,mute:!!ls.get('wd-chat-mute',false),last:0,rate:{},evt:new Set()};
+$('chatQuick').innerHTML=HYPE.map(h=>`<button type="button">${esc(h)}</button>`).join('');
+$('chatReacts').innerHTML=REACTS.map(r=>`<button type="button" aria-label="${r}">${r}</button>`).join('');
+$('chatMute').checked=CH.mute;
+function chatOn(on){
+  $('chatBtn').hidden=!on;
+  if(!on){chatClose();CH.log=[];CH.unread=0;CH.evt.clear();$('bubbles').innerHTML='';$('chatLog').innerHTML='';paintBadge();return}
+  $('chatBtn').classList.toggle('muted',CH.mute);paintBadge();
+}
+const paintBadge=()=>{const b=$('chatBadge');b.hidden=!CH.unread;b.textContent=CH.unread>9?'9+':CH.unread};
+function chatOpen(){CH.open=true;CH.unread=0;paintBadge();$('chatSheet').hidden=false;renderLog()}
+function chatClose(){CH.open=false;$('chatSheet').hidden=true}
+$('chatBtn').onclick=()=>CH.open?chatClose():chatOpen();
+$('chatClose').onclick=chatClose;
+$('chatMute').onchange=()=>{CH.mute=$('chatMute').checked;ls.set('wd-chat-mute',CH.mute);$('chatBtn').classList.toggle('muted',CH.mute);if(CH.mute)$('bubbles').innerHTML=''};
+function sendChat(txt){
+  txt=String(txt||'').replace(/\s+/g,' ').trim().slice(0,60);
+  if(!txt||!C.cl||!C.me)return;
+  const now=Date.now();if(now-CH.last<600){toast('شوي شوي 😅');return}
+  CH.last=now;
+  const m={id:C.me.id,name:C.me.name,txt,ts:now};
+  pub('chat',m,false);addChat(m);
+}
+$('chatQuick').onclick=e=>{const b=e.target.closest('button');if(b)sendChat(b.textContent)};
+$('chatReacts').onclick=e=>{const b=e.target.closest('button');if(b)sendChat(b.textContent)};
+$('chatForm').onsubmit=e=>{e.preventDefault();sendChat($('chatIn').value);$('chatIn').value=''};
+function onChat(txt){
+  let m;try{m=JSON.parse(txt)}catch(e){return}
+  if(!m||typeof m.txt!=='string'||typeof m.id!=='string'||!C.me||m.id===C.me.id)return;
+  if(C.st&&(C.st.banned||[]).includes(m.id))return;
+  const now=Date.now(),r=(CH.rate[m.id]=(CH.rate[m.id]||[]).filter(t=>now-t<6000));
+  if(r.length>=6)return;r.push(now);
+  const pl=C.st&&C.st.players.find(p=>p.id===m.id);
+  addChat({id:m.id,name:String(pl?pl.name:m.name||'').slice(0,14),txt:m.txt.slice(0,60),ts:now});
+}
+function chatSys(txt){addChat({sys:true,txt,ts:Date.now()})}
+/* hype lines when someone finishes a round */
+function chatEvent(id,p){
+  const s=C.st;if(!s||s.phase!=='play'||!C.me||id===C.me.id||p.rk!==s.w||!p.done)return;
+  const k=p.rk+':'+id;if(CH.evt.has(k))return;CH.evt.add(k);
+  const pl=s.players.find(x=>x.id===id),n=pl?pl.name:p.name;
+  chatSys(p.solved?`🔥 ${n} حلّها في ${p.rows.length} ${p.rows.length===1?'محاولة':'محاولات'}!`:`💀 ${n} خلصت محاولاته`);
+}
+const solo=t=>/^\p{Extended_Pictographic}(️|‍\p{Extended_Pictographic})*$/u.test(t);
+function addChat(m){
+  CH.log.push(m);if(CH.log.length>80)CH.log.shift();
+  if(CH.open)renderLog();else if(!m.sys&&m.id!==C.me?.id){CH.unread++;paintBadge()}
+  if(CH.mute||CH.open)return;
+  const box=$('bubbles'),d=document.createElement('div');
+  d.className='bub'+(m.sys?' sys':'')+(solo(m.txt)?' big':'');
+  if(!m.sys){const b=document.createElement('b');b.textContent=m.id===C.me?.id?'أنت':m.name;d.append(b)}
+  d.append(m.txt);box.append(d);
+  while(box.children.length>3)box.firstChild.remove();
+  setTimeout(()=>{d.classList.add('out');setTimeout(()=>d.remove(),320)},3600);
+}
+function renderLog(){
+  const ul=$('chatLog');ul.textContent='';
+  if(!CH.log.length){const li=document.createElement('li');li.className='hint';li.textContent='ابدأ المهايط! اختر عبارة أو اكتب رسالة.';ul.append(li);return}
+  CH.log.forEach(m=>{
+    const li=document.createElement('li');
+    if(m.sys){li.className='sys';li.textContent=m.txt}
+    else{const me=m.id===C.me?.id;li.className=me?'me':'';if(!me){const sm=document.createElement('small');sm.textContent=m.name;li.append(sm)}li.append(m.txt)}
+    ul.append(li);
+  });
+  ul.scrollTop=ul.scrollHeight;
+}
 
 /* rooms tab: live list of public rooms */
 const D={mux:null,rooms:{},iv:null};
