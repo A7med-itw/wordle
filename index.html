@@ -919,11 +919,12 @@ function renderLobby(){
   const nsp=(s.specs||[]).length;
   $('lCount').textContent=`اللاعبين ${s.players.length} من ${s.cfg.max}`+(nsp?` · 👀 ${nsp} يتفرجون`:'');netStatus();
   paintPlayers($('lPlayers'));
-  const ready=onlinePlayers().length>=2;
+  /* random words: the host can start alone; host-written words need at least one guesser online */
+  const online=onlinePlayers(),solo=online.length<2,ready=hostWords()?guessers().some(p=>C.on[p.id]!==false):online.length>=1;
   $('lStart').hidden=!host;$('lStart').disabled=!ready||C.starting;
-  $('lStart').textContent=C.starting?'نجيب الكلمة…':hostWords()?'اكتب الكلمة وابدأ':(s.round?'ابدأ من جديد':'ابدأ التحدي');
+  $('lStart').textContent=C.starting?'نجيب الكلمة…':hostWords()?'اكتب الكلمة وابدأ':solo?'ابدأ لحالك':(s.round?'ابدأ من جديد':'ابدأ التحدي');
   const hostAway=!host&&C.on[s.host]===false;
-  $('lWait').innerHTML=isSpec()?'<span class="spin"></span>أنت تتفرج بس. أول ما تبدأ الجولة بتشوفهم وهم يخمّنون.':C.spec&&!inRoom?'<span class="spin"></span>ندخلك كمتفرج…':hostAway?'<span class="spin"></span>صاحب الغرفة مو فاتح صفحة اللعبة الحين. أول ما يرجع لها بتكمّلون.':!inRoom?(s.phase==='lobby'?'<span class="spin"></span>ندخلك الغرفة…':'<span class="spin"></span>الجولة شغالة، بتدخل معهم الجولة الجاية'):host?(ready?'كل شي جاهز، ابدأ لما تبي.':'أرسل الكود لصاحبك، ننتظر لاعب ثاني على الأقل.'):'<span class="spin"></span>ننتظر المضيف يبدأ التحدي';
+  $('lWait').innerHTML=isSpec()?'<span class="spin"></span>أنت تتفرج بس. أول ما تبدأ الجولة بتشوفهم وهم يخمّنون.':C.spec&&!inRoom?'<span class="spin"></span>ندخلك كمتفرج…':hostAway?'<span class="spin"></span>صاحب الغرفة مو فاتح صفحة اللعبة الحين. أول ما يرجع لها بتكمّلون.':!inRoom?(s.phase==='lobby'?'<span class="spin"></span>ندخلك الغرفة…':'<span class="spin"></span>الجولة شغالة، بتدخل معهم الجولة الجاية'):host?(hostWords()?(ready?'كل شي جاهز، ابدأ لما تبي.':'أرسل الكود، ننتظر لاعب واحد على الأقل يخمّن.'):solo?'تقدر تبدأ لحالك الحين، أو تنتظر أحد يدخل. اللي يدخل بعد ما تبدأ يلعب من الجولة الجاية.':'كل شي جاهز، ابدأ لما تبي.'):'<span class="spin"></span>ننتظر المضيف يبدأ التحدي';
 }
 const CROWN='<svg class="crown" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-label="المضيف"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 12H5z"/></svg>';
 function paintPlayers(ul){
@@ -989,8 +990,18 @@ $('hwGo').onclick=async()=>{
   C.hold='';document.activeElement?.blur();
   hostBegin({w,def:r.def,pos:r.pos,hint:$('hwHint').value.trim().slice(0,40)});
 };
+/* people who arrived mid-round wait in C.prog; let them in before the next round starts */
+function hostAdmit(){
+  const s=C.st;if(!s||!isHost())return false;let ch=false;
+  for(const [id,p] of Object.entries(C.prog)){
+    if(!p||p.spec||C.on[id]===false||(s.banned||[]).includes(id)||s.players.some(x=>x.id===id))continue;
+    if(s.players.length>=s.cfg.max)break;
+    s.players.push({id,name:String(p.name||'').slice(0,14)});ch=true;
+  }
+  return ch;
+}
 function hostBegin(p){
-  const s=C.st;
+  const s=C.st;hostAdmit();
   if(s.phase==='final'){s.round=0;s.scores={};s.times={};s.last=[]}
   s.ref=hostWords()?C.me.id:'';
   s.round++;s.phase='play';s.w=enc(p.w);s.def=p.def;s.pos=p.pos;s.hint=p.hint||'';s.startTs=Date.now();
@@ -1022,6 +1033,7 @@ function hostEnd(){
   const s=C.st;if(!isHost()||s.phase!=='play')return;
   clearTimeout(C.hostTimer);
   const P=guessers().length,tr=s.cfg.tries;
+  setTimeout(()=>{if(C.st&&C.st.phase!=='play'&&hostAdmit()){pubState();renderLobbyIfOn()}},300);
   const rows=guessers().map(p=>{const g=C.prog[p.id];const ok=g&&g.rk===s.w;return {id:p.id,name:p.name,solved:!!(ok&&g.solved),used:ok?g.used:0,ms:ok&&g.solved?g.ms:null}});
   const solvers=rows.filter(r=>r.solved);
   if(s.cfg.mode==='speed'){solvers.sort((a,b)=>a.ms-b.ms);solvers.forEach((r,i)=>r.pts=Math.max(1,P-i))}
